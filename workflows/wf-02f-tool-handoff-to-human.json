@@ -1,0 +1,141 @@
+{
+  "name": "Clinic WF-02f tool-handoff-to-human",
+  "nodes": [
+    {
+      "id": "2dec7b83-35d2-5cd2-9e64-2e5902bff3e7",
+      "name": "When called by the agent",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "phone",
+              "type": "string"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            },
+            {
+              "name": "summary",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b2c7f837-8f27-51b7-97f9-1f5560ec6f76",
+      "name": "Pause Bot",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select tool_handoff_to_human($1, $2, $3) as r",
+        "options": {
+          "queryReplacement": "={{ [($json.phone == null || $json.phone === '' ? null : String($json.phone)), ($json.reason == null || $json.reason === '' ? null : String($json.reason)), ($json.summary == null || $json.summary === '' ? null : String($json.summary))] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "6c52ac05-dce2-51bc-9703-c3798b8e4aa9",
+      "name": "Alert Staff",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "={{ '🙋 HANDOFF: ' + ($json.r.reason || 'patient needs a human') + '\\n' + 'Patient: ' + ($json.r.patient_name || 'unknown') + ' (' + $json.r.phone + ')\\n\\n' + ($json.r.summary || '') + '\\n\\n' + 'The bot is paused for this patient. Reply from the clinic number with:\\n/reply ' + $json.r.phone.slice(1) + ' <message>\\n' + 'or chat directly: https://wa.me/' + $json.r.phone.slice(1) + '\\n' + 'When done, send /resume ' + $json.r.phone.slice(1) }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "__CRED:Telegram Alerts__",
+          "name": "Telegram Alerts"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "2a99f674-5bf1-51cd-83a7-30f081222487",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $('Pause Bot').first().json.r; return [{ json: { ok: r.ok, message: r.message || r.error } }];"
+      }
+    }
+  ],
+  "connections": {
+    "When called by the agent": {
+      "main": [
+        [
+          {
+            "node": "Pause Bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause Bot": {
+      "main": [
+        [
+          {
+            "node": "Alert Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Staff": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "__WF:Clinic WF-05 error-handler__"
+  }
+}

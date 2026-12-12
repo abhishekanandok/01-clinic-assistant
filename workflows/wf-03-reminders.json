@@ -1,0 +1,202 @@
+{
+  "name": "Clinic WF-03 reminders",
+  "nodes": [
+    {
+      "id": "3d82a4df-47b2-5dc6-8fc1-8c665320be29",
+      "name": "Every Day 18:00 IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "24d5ea64-12de-58e9-96aa-a88082f6da9c",
+      "name": "Tomorrow's Bookings",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from fn_reminders_due()",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "bea0d238-e319-52a8-994b-27f6ba699032",
+      "name": "Build Template",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nreturn $input.all().map(i => {\n  const a = i.json;\n  return { json: { ...a, phone_number_id: $env.WHATSAPP_PHONE_NUMBER_ID, payload: {\n    messaging_product: 'whatsapp', to: a.wa_to, type: 'template',\n    template: {\n      name: $env.WA_REMINDER_TEMPLATE || 'appointment_reminder',\n      language: { code: $env.WA_REMINDER_TEMPLATE_LANG || 'en' },\n      components: [{ type: 'body', parameters: [\n        { type: 'text', text: a.patient_name },\n        { type: 'text', text: `${a.clinic_name} with ${a.doctor}` },\n        { type: 'text', text: a.time_label } ] }] } } } };\n});\n"
+      }
+    },
+    {
+      "id": "e8aef44d-45d6-51b5-b300-41d7e0cc656b",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/{{ $env.WA_GRAPH_VERSION || 'v23.0' }}/{{ $json.phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 400
+            }
+          }
+        }
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "__CRED:WhatsApp account__",
+          "name": "WhatsApp account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "97c334cb-7306-54ee-a167-55c73fd467af",
+      "name": "Mark Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        900,
+        -80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select fn_mark_reminder_sent($1::int)",
+        "options": {
+          "queryReplacement": "={{ [$('Build Template').item.json.appointment_id] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "5b433a62-85a9-5338-9518-395e3275349a",
+      "name": "Log Failure",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        900,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select fn_log('reminders', 'warn', $1, 'reminder failed', $2::jsonb)",
+        "options": {
+          "queryReplacement": "={{ [$('Build Template').item.json.phone, JSON.stringify({ appointment_id: $('Build Template').item.json.appointment_id, error: $json.error })] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every Day 18:00 IST": {
+      "main": [
+        [
+          {
+            "node": "Tomorrow's Bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tomorrow's Bookings": {
+      "main": [
+        [
+          {
+            "node": "Build Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Template": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reminder": {
+      "main": [
+        [
+          {
+            "node": "Mark Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "__WF:Clinic WF-05 error-handler__"
+  }
+}

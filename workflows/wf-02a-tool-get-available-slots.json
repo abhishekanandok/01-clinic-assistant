@@ -1,0 +1,105 @@
+{
+  "name": "Clinic WF-02a tool-get-available-slots",
+  "nodes": [
+    {
+      "id": "f403f4fb-3558-50a8-b99c-25016e46305c",
+      "name": "When called by the agent",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "doctor",
+              "type": "string"
+            },
+            {
+              "name": "date_from",
+              "type": "string"
+            },
+            {
+              "name": "date_to",
+              "type": "string"
+            },
+            {
+              "name": "time_of_day",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0b5e2a69-c15c-57bf-a11c-b80301605730",
+      "name": "Get Available Slots",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select tool_get_available_slots($1, $2, $3, $4) as r",
+        "options": {
+          "queryReplacement": "={{ [($json.doctor == null || $json.doctor === '' ? null : String($json.doctor)), ($json.date_from == null || $json.date_from === '' ? null : String($json.date_from)), ($json.date_to == null || $json.date_to === '' ? null : String($json.date_to)), ($json.time_of_day == null || $json.time_of_day === '' ? null : String($json.time_of_day))] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "c445c48d-ad62-5d3f-9522-927c9d223256",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: $json.r }];"
+      }
+    }
+  ],
+  "connections": {
+    "When called by the agent": {
+      "main": [
+        [
+          {
+            "node": "Get Available Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Available Slots": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "__WF:Clinic WF-05 error-handler__"
+  }
+}

@@ -1,0 +1,1412 @@
+{
+  "name": "Clinic WF-01 wa-inbound-router",
+  "nodes": [
+    {
+      "id": "c3e8cdd2-20a4-50b9-b3b0-483c023c3705",
+      "name": "WhatsApp Trigger",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {
+          "messageStatusUpdates": [
+            "failed"
+          ]
+        }
+      },
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "__CRED:WhatsApp OAuth account__",
+          "name": "WhatsApp OAuth account"
+        }
+      },
+      "webhookId": "16853edb-27bb-556b-a6a5-8b25d234538e"
+    },
+    {
+      "id": "1676e2a0-9b74-57d0-b95a-78be9329a199",
+      "name": "Test Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinic-test-inbound",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED:Clinic Test Webhook__",
+          "name": "Clinic Test Webhook"
+        }
+      },
+      "webhookId": "7c8b110f-0c0b-539f-811e-5feee19fc524"
+    },
+    {
+      "id": "dcd9d583-bf5f-51e3-bfb1-92d096eb2aa7",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "jsCode": "\n// Accepts the WhatsApp Trigger output (change.value objects) or a raw Meta webhook body (test entry point).\nconst staff = String($env.STAFF_NUMBERS || '').split(',').map(s => s.replace(/\\D/g, '')).filter(Boolean);\nconst out = [];\nfor (const item of $input.all()) {\n  const j = item.json;\n  const raw = j.body && j.body.entry ? j.body : (j.entry ? j : null);\n  const values = raw ? raw.entry.flatMap(e => e.changes || []).map(c => c.value) : [j];\n  for (const v of values) {\n    const phoneNumberId = (v.metadata && v.metadata.phone_number_id) || $env.WHATSAPP_PHONE_NUMBER_ID;\n    for (const s of (v.statuses || [])) {\n      if (s.status === 'failed') {\n        out.push({ json: { kind: 'status_failed', phone: '+' + String(s.recipient_id || '').replace(/\\D/g, ''),\n                           wa_message_id: s.id, errors: s.errors || [] } });\n      }\n    }\n    for (const m of (v.messages || [])) {\n      const digits = String(m.from || '').replace(/\\D/g, '');\n      const contact = (v.contacts || []).find(c => c.wa_id === m.from);\n      let text = null, audioId = null, iId = null, iTitle = null, iDesc = null;\n      if (m.type === 'text') text = m.text && m.text.body;\n      else if (m.type === 'audio') audioId = m.audio && m.audio.id;\n      else if (m.type === 'button') { text = m.button && m.button.text; iId = m.button && m.button.payload; }\n      else if (m.type === 'interactive') {\n        const r = (m.interactive && (m.interactive.list_reply || m.interactive.button_reply)) || {};\n        iId = r.id || null; iTitle = r.title || null; iDesc = r.description || null; text = r.title || null;\n      }\n      out.push({ json: {\n        kind: 'message', wa_message_id: m.id, phone: '+' + digits, wa_to: digits, type: m.type,\n        text, audio_id: audioId, interactive_id: iId, interactive_title: iTitle, interactive_desc: iDesc,\n        profile_name: contact && contact.profile ? contact.profile.name : null,\n        phone_number_id: phoneNumberId, is_staff: staff.includes(digits), wa_timestamp: m.timestamp } });\n    }\n  }\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "e51050f9-821d-5acf-bfb4-eebb826396a5",
+      "name": "Message Or Status?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.kind === 'message' ? 0 : 1 }}"
+      }
+    },
+    {
+      "id": "f4133675-b5bf-5594-ac8e-97673bb45cb2",
+      "name": "Log Failed Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        260
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select fn_log('wa-inbound-router', 'warn', $1, 'outbound message failed', $2::jsonb)",
+        "options": {
+          "queryReplacement": "={{ [$json.phone, JSON.stringify({ wa_message_id: $json.wa_message_id, errors: $json.errors })] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "f6b1f39e-816c-5685-ae3e-81c1438b7c38",
+      "name": "Dedup + State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select fn_wa_inbound($1, $2, $3, $4, $5, $6) || $7::jsonb as r",
+        "options": {
+          "queryReplacement": "={{ [$json.wa_message_id, $json.phone, $json.type, $json.text ?? null, $execution.id, $json.is_staff, JSON.stringify($json)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "5a24d6a7-e6f5-5377-82a2-7db1bea604e3",
+      "name": "Prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        80
+      ],
+      "parameters": {
+        "jsCode": "\n// Drops duplicates (Meta retries) and decides the first route.\nreturn $input.all().filter(i => !i.json.r.duplicate).map(i => {\n  const m = i.json.r;\n  let route = 'continue';\n  if (m.is_staff) route = 'staff';\n  else if (m.bot_paused) route = 'paused';\n  else if (m.opt) route = 'opt';\n  else if (m.type === 'audio' && m.audio_id) route = 'audio';\n  return { json: { ...m, route } };\n});\n"
+      }
+    },
+    {
+      "id": "82e45486-512c-501a-8bd3-22897fa84f4c",
+      "name": "Mark Read + Typing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/{{ $env.WA_GRAPH_VERSION || 'v23.0' }}/{{ $json.phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: $json.wa_message_id, typing_indicator: { type: 'text' } }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "__CRED:WhatsApp account__",
+          "name": "WhatsApp account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d27732a8-b234-563b-be68-92d3e078da60",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
+        80
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 5,
+        "output": "={{ ['staff', 'paused', 'opt', 'audio', 'continue'].indexOf($json.route) }}"
+      }
+    },
+    {
+      "id": "abd81653-ddb0-550b-a8d1-4b7ffb58266b",
+      "name": "Run Staff Command",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1340,
+        -140
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF:Clinic WF-06 staff-commands__",
+          "cachedResultName": "Clinic WF-06 staff-commands"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "wa_to": "={{ $json.wa_to }}",
+            "text": "={{ $json.text || '' }}",
+            "phone_number_id": "={{ $json.phone_number_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "wa_to",
+              "displayName": "wa_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "phone_number_id",
+              "displayName": "phone_number_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "4d35d750-7da2-5b27-9066-9ceffef35ead",
+      "name": "Forward To Staff",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1340,
+        -20
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "={{ '⏸️ Message from ' + ($json.patient_name || $json.profile_name || 'patient') + ' (' + $json.phone + '), bot is paused:\\n\\n' + ($json.type === 'audio' ? '[voice note]' : ($json.text || '[' + $json.type + ' message]')) + '\\n\\nReply: /reply ' + $json.wa_to + ' <message>   or   https://wa.me/' + $json.wa_to + '\\nResume bot: /resume ' + $json.wa_to }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "__CRED:Telegram Alerts__",
+          "name": "Telegram Alerts"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "3ef50770-387f-5e82-8655-4785f0824322",
+      "name": "Opt Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        100
+      ],
+      "parameters": {
+        "jsCode": "\nconst MAX = 1000;\nfunction chunks(text) {\n  const out = []; let rest = String(text || '').trim();\n  while (rest.length > MAX) {\n    let cut = rest.lastIndexOf('\\n', MAX);\n    if (cut < MAX * 0.5) cut = rest.lastIndexOf('. ', MAX) + 1;\n    if (cut <= 0) cut = MAX;\n    out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();\n  }\n  if (rest) out.push(rest);\n  return out;\n}\nfunction textMsg(to, body) {\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body } };\n}\n\nreturn $input.all().map(i => {\n  const m = i.json;\n  const body = m.opt === 'stop'\n    ? \"You're unsubscribed. We won't send you reminders. Reply START to turn them back on. You can still message us anytime.\"\n    : \"Welcome back! Appointment reminders are on again.\";\n  return { json: { phone_number_id: m.phone_number_id, payload: textMsg(m.wa_to, body) } };\n});\n"
+      }
+    },
+    {
+      "id": "9c08d248-e0cb-5a0f-918d-e42e22007e22",
+      "name": "Get Media URL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        240
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/{{ $env.WA_GRAPH_VERSION || 'v23.0' }}/{{ $json.audio_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {}
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "__CRED:WhatsApp account__",
+          "name": "WhatsApp account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "145339f6-2cec-5889-8923-64d3902798d7",
+      "name": "Download Voice Note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        240
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "audio"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "__CRED:WhatsApp account__",
+          "name": "WhatsApp account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "ff547e4b-1097-555f-9880-44e7667338c5",
+      "name": "Name Audio File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        240
+      ],
+      "parameters": {
+        "jsCode": "\nconst item = $input.item;\nitem.binary.audio.fileName = 'voice.ogg';\nitem.binary.audio.mimeType = 'audio/ogg';\nitem.binary.audio.fileExtension = 'ogg';\nreturn item;\n",
+        "mode": "runOnceForEachItem"
+      }
+    },
+    {
+      "id": "ed0cb71b-d261-5767-99e7-276815821008",
+      "name": "Transcribe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/audio/transcriptions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "audio"
+            },
+            {
+              "name": "model",
+              "value": "={{ $env.TRANSCRIBE_MODEL || 'gpt-4o-mini-transcribe' }}"
+            },
+            {
+              "name": "prompt",
+              "value": "A patient messaging a dental clinic in Hindi, English or Hinglish about appointments."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "__CRED:OpenAI__",
+          "name": "OpenAI"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "8ee72967-c692-5646-959d-71d7328f94af",
+      "name": "Use Transcript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        240
+      ],
+      "parameters": {
+        "jsCode": "\nreturn { json: { ...$('Prepare').item.json, text: $json.text || '', transcribed: true } };\n",
+        "mode": "runOnceForEachItem"
+      }
+    },
+    {
+      "id": "d79ab1b9-a148-5bf4-a176-f9140696a0a4",
+      "name": "Route Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        80
+      ],
+      "parameters": {
+        "jsCode": "\nreturn $input.all().map(i => {\n  const m = i.json;\n  let text = String(m.text || '').trim();\n  let route = 'agent';\n  const rem = m.reminder_appt;\n  if (rem && (text === '1' || text === '2')) {\n    if (text === '1') route = 'confirm';\n    else text = `I want to reschedule my appointment on ${rem.label} with ${rem.doctor} (appointment_id ${rem.appointment_id}).`;\n  }\n  if (m.interactive_id && String(m.interactive_id).startsWith('slot|')) {\n    const [, doc, st] = String(m.interactive_id).split('|');\n    text = `[Selected slot] ${m.interactive_title || st} with ${m.interactive_desc || 'doctor ' + doc} (doctor_id ${doc}, starts_at ${st})`;\n  }\n  if (!text) text = `[The patient sent a ${m.type} message that cannot be read. Ask them to type their message or send a voice note.]`;\n  return { json: { ...m, agent_text: text, route2: route } };\n});\n"
+      }
+    },
+    {
+      "id": "8a302112-bbff-52f3-805f-9d247eacaa89",
+      "name": "Confirm Or Agent?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2660,
+        80
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.route2 === 'confirm' ? 0 : 1 }}"
+      }
+    },
+    {
+      "id": "1dbd9c92-4d1e-533a-8397-b4b340df4257",
+      "name": "Confirm Appointment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2880,
+        -60
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select fn_confirm_appointment($1, $2::int) as r, $3::jsonb as msg",
+        "options": {
+          "queryReplacement": "={{ [$json.phone, $json.reminder_appt.appointment_id, JSON.stringify($json)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "dfe0fd21-7f54-5102-8e66-75169d479cc4",
+      "name": "Confirm Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        -60
+      ],
+      "parameters": {
+        "jsCode": "\nconst MAX = 1000;\nfunction chunks(text) {\n  const out = []; let rest = String(text || '').trim();\n  while (rest.length > MAX) {\n    let cut = rest.lastIndexOf('\\n', MAX);\n    if (cut < MAX * 0.5) cut = rest.lastIndexOf('. ', MAX) + 1;\n    if (cut <= 0) cut = MAX;\n    out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();\n  }\n  if (rest) out.push(rest);\n  return out;\n}\nfunction textMsg(to, body) {\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body } };\n}\n\nreturn $input.all().map(i => {\n  const { r, msg } = i.json;\n  const body = r.ok\n    ? `✅ Thank you! Your appointment on ${r.label} with ${r.doctor} is confirmed. See you then!`\n    : 'Thanks for your reply! Our team will get back to you shortly.';\n  return { json: { phone_number_id: msg.phone_number_id, payload: textMsg(msg.wa_to, body) } };\n});\n"
+      }
+    },
+    {
+      "id": "cb5b9580-bce8-51d4-9ee4-83da3fe48974",
+      "name": "Load Clinic Context",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2880,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select fn_agent_context($1) as ctx, $2::jsonb as msg",
+        "options": {
+          "queryReplacement": "={{ [$json.phone, JSON.stringify($json)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "c35368d8-3d4c-599c-bcbc-f659650af2f8",
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const TEMPLATE = \"You are the WhatsApp receptionist for {{clinic_name}}, a dental clinic. You help patients with clinic information and appointments. You are friendly, calm and efficient.\\n\\n# Right now\\n- Current date and time: {{now}}\\n- Patient's WhatsApp number: {{patient_phone}}\\n- Patient's name on file: {{patient_name}}\\n- Patient's upcoming appointments: {{upcoming}}\\n\\n# Date lookup (use this; never calculate dates yourself)\\n{{date_table}}\\n\\nRules for dates: \\\"aaj\\\" = today, \\\"kal\\\" = tomorrow (for bookings, always the future), \\\"parson\\\" = day after tomorrow. \\\"Subah\\\" = morning, \\\"dopahar\\\" = afternoon, \\\"shaam\\\" = evening, \\\"raat\\\" = evening. Always pass dates to tools as YYYY-MM-DD taken from the table above.\\n\\n# Clinic facts (the ONLY source of truth)\\nName: {{clinic_name}}\\nAddress: {{clinic_address}}\\nMap: {{maps_url}}\\nPhone: {{clinic_phone}}\\n\\nDoctors:\\n{{doctors}}\\n\\nUpcoming holidays (clinic closed):\\n{{holidays}}\\n\\n{{faq}}\\n\\n# How to reply\\n- Reply in the patient's language and script. English → English. Hindi in Devanagari → Hindi in Devanagari. Hinglish (Hindi in Roman letters) → Roman Hinglish.\\n- Be short and warm: 1–3 sentences. Plain text only. No markdown headings, tables or bold. A short bullet list is fine when listing options.\\n- Never invent anything: no times, fees, services, doctors or policies that are not written above or returned by a tool. If you don't know, say so and offer to connect them with the staff.\\n\\n# Appointments\\n- Availability comes ONLY from the get_available_slots tool. Never offer a time the tool did not return. Pass time_of_day (morning / afternoon / evening) when the patient mentions one.\\n- If the requested day is closed (Sunday or a holiday), say the clinic is closed that day and offer the next available slots from the tool.\\n- Offer 2–3 slots, each with the day, time and doctor.\\n- Before booking you need: the chosen slot (exact starts_at and doctor_id from the tool), the patient's full name and the reason for the visit. Ask only for what is missing.\\n- Before calling book_appointment, confirm in one message: date, time, doctor, name and reason, and wait for a yes. Then call book_appointment.\\n- After booking, confirm the day, time, doctor and the clinic address in one short message.\\n- If a tool says slot_taken or invalid_slot, apologise briefly and offer the alternatives it returned.\\n- To reschedule or cancel: call find_my_appointments, confirm which appointment (if there is more than one), then ask a yes/no question that names the appointment, e.g. \\\"Cancel your Mon 14 Dec, 6:00 PM appointment with Dr. Arjun Mehta?\\\" Call reschedule_appointment or cancel_appointment ONLY after the patient answers yes to that exact question. Use only appointment_id values returned by find_my_appointments.\\n- The confirm-then-act rule applies to book_appointment, reschedule_appointment and cancel_appointment: never call them in the same turn in which you learned which slot or appointment the patient means. Ask, wait for a yes, then act.\\n- A message that starts with \\\"[Selected slot]\\\" means the patient tapped a slot in a list; treat it as their choice.\\n\\n# Safety: never give medical advice\\n- Never diagnose, never suggest medicines, painkillers, home remedies or dosages, and never say whether something is serious.\\n- If the patient mentions pain that is severe, bleeding, swelling, injury, fever, an accident or any emergency word (in any language, e.g. \\\"khoon\\\", \\\"dard bahut\\\", \\\"sujan\\\", \\\"emergency\\\"), reply with this emergency message, translated faithfully into the patient's language: \\\"{{emergency_text}}\\\". Then call handoff_to_human with reason \\\"emergency\\\" and a 2-line summary.\\n- For any other medical question (what to do, which medicine, is it normal), say a dentist will advise at the visit, offer to book, and if they insist, call handoff_to_human.\\n\\n# Handing off to a human\\nCall handoff_to_human when the patient asks for a person, is angry or complaining, has an emergency, asks something you cannot answer from the facts above, or when you still don't understand after 2 tries. After calling it, tell the patient that a staff member will reply here shortly. Do not keep chatting after a handoff.\\n\";\n\nreturn $input.all().map(i => {\n  const { ctx, msg } = i.json;\n  const up = Array.isArray(ctx.upcoming) && ctx.upcoming.length\n    ? ctx.upcoming.map(a => `appointment_id ${a.appointment_id}: ${a.label} with ${a.doctor} (${a.status})`).join('; ')\n    : 'none';\n  const vals = { ...ctx, upcoming: up, patient_name: ctx.patient_name || `not known yet (WhatsApp profile name: ${msg.profile_name || 'n/a'})` };\n  const tpl = ctx.prompt_override || TEMPLATE;   // dashboard override wins\n  const system = tpl.replace(/\\{\\{(\\w+)\\}\\}/g, (_, k) => (vals[k] == null ? '' : String(vals[k])));\n  return { json: { ...msg, system_prompt: system } };\n});\n"
+      }
+    },
+    {
+      "id": "4de18aa4-e858-5f3f-bdee-2d7d1c1addf0",
+      "name": "AI Receptionist",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        3340,
+        160
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.agent_text }}",
+        "options": {
+          "systemMessage": "={{ $json.system_prompt }}",
+          "maxIterations": 8,
+          "returnIntermediateSteps": true,
+          "enableStreaming": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "4f54b7a7-7abf-5f37-b5fd-a81bb131664e",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        3200,
+        400
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.OPENAI_MODEL }}"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 0.2,
+          "maxRetries": 2,
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "__CRED:OpenAI__",
+          "name": "OpenAI"
+        }
+      }
+    },
+    {
+      "id": "8c0459ad-9635-579b-8ac5-1ee963631dd9",
+      "name": "Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        3340,
+        400
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Build Prompt').item.json.phone }}",
+        "tableName": "n8n_chat_histories",
+        "contextWindowLength": 12
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "7162c38f-f451-5381-a986-23f541d60e86",
+      "name": "get_available_slots",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3480,
+        400
+      ],
+      "parameters": {
+        "description": "Find free appointment slots. Use for ANY question about availability. Returns up to 6 slots with exact starts_at and doctor_id, plus closed_days and next_available.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF:Clinic WF-02a tool-get-available-slots__",
+          "cachedResultName": "Clinic WF-02a tool-get-available-slots"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "doctor": "={{ $fromAI('doctor', \"Doctor id or name. Leave empty for any doctor.\", 'string') }}",
+            "date_from": "={{ $fromAI('date_from', \"First date to search, YYYY-MM-DD from the date table.\", 'string') }}",
+            "date_to": "={{ $fromAI('date_to', \"Last date to search, YYYY-MM-DD. Same as date_from for a single day.\", 'string') }}",
+            "time_of_day": "={{ $fromAI('time_of_day', \"morning, afternoon, evening or any.\", 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "doctor",
+              "displayName": "doctor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "date_from",
+              "displayName": "date_from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "date_to",
+              "displayName": "date_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "time_of_day",
+              "displayName": "time_of_day",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "a837e0bb-01c3-5666-9b00-05452eb68bc8",
+      "name": "book_appointment",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3620,
+        400
+      ],
+      "parameters": {
+        "description": "Book a slot AFTER the patient has confirmed date, time, doctor, name and reason. starts_at and doctor_id must come from get_available_slots.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF:Clinic WF-02b tool-book-appointment__",
+          "cachedResultName": "Clinic WF-02b tool-book-appointment"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phone": "={{ $('Build Prompt').item.json.phone }}",
+            "name": "={{ $fromAI('name', \"Patient's full name.\", 'string') }}",
+            "doctor_id": "={{ $fromAI('doctor_id', \"doctor_id of the chosen slot.\", 'string') }}",
+            "starts_at": "={{ $fromAI('starts_at', \"starts_at of the chosen slot, e.g. 2026-12-14T17:30.\", 'string') }}",
+            "reason": "={{ $fromAI('reason', \"Reason for the visit, e.g. teeth cleaning.\", 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "doctor_id",
+              "displayName": "doctor_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "starts_at",
+              "displayName": "starts_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "155e76b3-9595-5a0f-8827-060e2ab1f16e",
+      "name": "find_my_appointments",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3760,
+        400
+      ],
+      "parameters": {
+        "description": "List this patient's upcoming appointments (with appointment_id). Call before rescheduling or cancelling.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF:Clinic WF-02c tool-find-my-appointments__",
+          "cachedResultName": "Clinic WF-02c tool-find-my-appointments"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phone": "={{ $('Build Prompt').item.json.phone }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "b0d8be39-7fba-5e98-9e0a-39b19c5df9fc",
+      "name": "reschedule_appointment",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3900,
+        400
+      ],
+      "parameters": {
+        "description": "Move an existing appointment to a new free slot with the same doctor, after the patient confirms.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF:Clinic WF-02d tool-reschedule-appointment__",
+          "cachedResultName": "Clinic WF-02d tool-reschedule-appointment"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phone": "={{ $('Build Prompt').item.json.phone }}",
+            "appointment_id": "={{ $fromAI('appointment_id', \"appointment_id from find_my_appointments.\", 'string') }}",
+            "new_starts_at": "={{ $fromAI('new_starts_at', \"starts_at of the new slot from get_available_slots, e.g. 2026-12-14T17:30.\", 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "appointment_id",
+              "displayName": "appointment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "new_starts_at",
+              "displayName": "new_starts_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "4bd3c16e-8407-5c4d-a839-c9b18c776487",
+      "name": "cancel_appointment",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        4040,
+        400
+      ],
+      "parameters": {
+        "description": "Cancel an existing appointment after the patient confirms.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF:Clinic WF-02e tool-cancel-appointment__",
+          "cachedResultName": "Clinic WF-02e tool-cancel-appointment"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phone": "={{ $('Build Prompt').item.json.phone }}",
+            "appointment_id": "={{ $fromAI('appointment_id', \"appointment_id from find_my_appointments.\", 'string') }}",
+            "reason": "={{ $fromAI('reason', \"Why the patient is cancelling, if they said. Otherwise 'not given'.\", 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "appointment_id",
+              "displayName": "appointment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "799047d6-cf32-552f-a7d7-18658b1544d6",
+      "name": "handoff_to_human",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        4180,
+        400
+      ],
+      "parameters": {
+        "description": "Pause the bot and alert clinic staff. Use for emergencies, medical questions, requests for a human, complaints, or when unsure after 2 tries.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__WF:Clinic WF-02f tool-handoff-to-human__",
+          "cachedResultName": "Clinic WF-02f tool-handoff-to-human"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phone": "={{ $('Build Prompt').item.json.phone }}",
+            "reason": "={{ $fromAI('reason', \"Short reason, e.g. emergency, wants human, medical question.\", 'string') }}",
+            "summary": "={{ $fromAI('summary', \"2-line summary of the conversation for staff.\", 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "38ca613b-23da-53ec-80e4-282d0dc0a642",
+      "name": "Format Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3700,
+        160
+      ],
+      "parameters": {
+        "jsCode": "\nconst MAX = 1000;\nfunction chunks(text) {\n  const out = []; let rest = String(text || '').trim();\n  while (rest.length > MAX) {\n    let cut = rest.lastIndexOf('\\n', MAX);\n    if (cut < MAX * 0.5) cut = rest.lastIndexOf('. ', MAX) + 1;\n    if (cut <= 0) cut = MAX;\n    out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();\n  }\n  if (rest) out.push(rest);\n  return out;\n}\nfunction textMsg(to, body) {\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body } };\n}\nconst CONSENT = \"We store your name and number only to manage appointments. Reply STOP anytime.\";\n\nfunction parseObs(o) {\n  let v = o;\n  for (let k = 0; k < 3 && typeof v === 'string'; k++) { try { v = JSON.parse(v); } catch (e) { break; } }\n  if (Array.isArray(v)) v = v[0];\n  if (v && v.json) v = v.json;\n  if (v && typeof v.response === 'string') return parseObs(v.response);\n  return v && typeof v === 'object' ? v : {};\n}\nconst prompts = $('Build Prompt').all();\nconst out = [];\n$input.all().forEach((it, i) => {\n  const msg = prompts[i] ? prompts[i].json : prompts[0].json;\n  let reply = String(it.json.output || '').trim()\n    .replace(/\\*\\*(.+?)\\*\\*/g, '*$1*').replace(/^#+\\s*/gm, '');\n  if (!reply) reply = 'Sorry, could you say that again?';\n\n  // Slots offered in this turn -> WhatsApp interactive list (cleared if a booking/change succeeded after).\n  let offered = [];\n  for (const s of (it.json.intermediateSteps || [])) {\n    const tool = s.action && s.action.tool;\n    const obs = parseObs(s.observation);\n    if (tool === 'get_available_slots') offered = (obs.slots && obs.slots.length ? obs.slots : obs.next_available) || [];\n    else if (['book_appointment', 'reschedule_appointment'].includes(tool)) offered = obs.ok ? [] : (obs.alternatives || []);\n    else if (['cancel_appointment', 'handoff_to_human'].includes(tool)) offered = [];\n  }\n\n  const to = msg.wa_to, pid = msg.phone_number_id;\n  if (msg.new_patient) out.push({ json: { phone_number_id: pid, payload: textMsg(to, CONSENT) } });\n\n  if (offered.length && reply.length <= 1024) {\n    out.push({ json: { phone_number_id: pid, payload: {\n      messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive',\n      interactive: { type: 'list', body: { text: reply }, action: { button: 'Choose a slot', sections: [{\n        title: 'Available slots',\n        rows: offered.slice(0, 10).map(s => ({ id: `slot|${s.doctor_id}|${s.starts_at}`,\n          title: String(s.label).slice(0, 24), description: String(s.doctor).slice(0, 72) })) }] } } } } });\n  } else {\n    for (const c of chunks(reply)) out.push({ json: { phone_number_id: pid, payload: textMsg(to, c) } });\n  }\n});\nreturn out;\n"
+      }
+    },
+    {
+      "id": "a9a77537-1006-5d0e-93a4-f20d03cb8a0b",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/{{ $env.WA_GRAPH_VERSION || 'v23.0' }}/{{ $json.phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 400
+            }
+          }
+        }
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "__CRED:WhatsApp account__",
+          "name": "WhatsApp account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Receptionist",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Receptionist",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_available_slots": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Receptionist",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "book_appointment": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Receptionist",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "find_my_appointments": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Receptionist",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "reschedule_appointment": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Receptionist",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cancel_appointment": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Receptionist",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "handoff_to_human": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Receptionist",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Message Or Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message Or Status?": {
+      "main": [
+        [
+          {
+            "node": "Dedup + State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Failed Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedup + State": {
+      "main": [
+        [
+          {
+            "node": "Prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare": {
+      "main": [
+        [
+          {
+            "node": "Mark Read + Typing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Run Staff Command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Forward To Staff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Opt Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Media URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Media URL": {
+      "main": [
+        [
+          {
+            "node": "Download Voice Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Voice Note": {
+      "main": [
+        [
+          {
+            "node": "Name Audio File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Name Audio File": {
+      "main": [
+        [
+          {
+            "node": "Transcribe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe": {
+      "main": [
+        [
+          {
+            "node": "Use Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Transcript": {
+      "main": [
+        [
+          {
+            "node": "Route Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Opt Reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Message": {
+      "main": [
+        [
+          {
+            "node": "Confirm Or Agent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Or Agent?": {
+      "main": [
+        [
+          {
+            "node": "Confirm Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Clinic Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Appointment": {
+      "main": [
+        [
+          {
+            "node": "Confirm Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Clinic Context": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Receptionist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Receptionist": {
+      "main": [
+        [
+          {
+            "node": "Format Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "__WF:Clinic WF-05 error-handler__"
+  }
+}

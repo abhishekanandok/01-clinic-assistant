@@ -1,0 +1,240 @@
+{
+  "name": "Clinic WF-05 error-handler",
+  "nodes": [
+    {
+      "id": "95edd214-9686-5b62-8633-3791a4d1f6c2",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a4e39661-9243-541c-860b-0fedc90e7317",
+      "name": "Extract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst e = $json.execution || {};\nconst t = $json.trigger || {};\nconst err = e.error || t.error || {};\nreturn [{ json: {\n  workflow: ($json.workflow && $json.workflow.name) || 'unknown',\n  exec_id: e.id ? String(e.id) : null,\n  url: e.url || null,\n  node: e.lastNodeExecuted || (err.node && err.node.name) || null,\n  message: String(err.message || err.description || 'Unknown error').slice(0, 800),\n  mode: e.mode || null } }];\n"
+      }
+    },
+    {
+      "id": "0fdc1575-ab7b-5d1b-9922-36202248cbb9",
+      "name": "Log + Find Patient",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select fn_log_error($1, $2, $3, $4, $5::jsonb) as r",
+        "options": {
+          "queryReplacement": "={{ [$json.workflow, $json.node, $json.message, $json.exec_id, JSON.stringify($json)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "85b74e83-d0a6-53b7-b682-e4517ded676c",
+      "name": "Alert Staff",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "={{ '🚨 n8n error in ' + $('Extract').item.json.workflow + '\\n' + 'Node: ' + ($('Extract').item.json.node || '?') + '\\n' + 'Error: ' + $('Extract').item.json.message + '\\n' + ($json.r.phone ? 'Patient: ' + $json.r.phone + ' (sent the fallback message)\\n' : '') + ($('Extract').item.json.url ? 'Execution: ' + $('Extract').item.json.url : '') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "__CRED:Telegram Alerts__",
+          "name": "Telegram Alerts"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b0958a61-4c7c-5aec-a4a8-eb1170dee01f",
+      "name": "Patient Waiting?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e7202c3a-3e81-5711-a6ce-8c5ce64add9f",
+              "leftValue": "={{ !!$('Log + Find Patient').item.json.r.wa_to }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "36de2f36-8e5f-5c51-a170-1615163bd72c",
+      "name": "Fallback Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "\nconst MAX = 1000;\nfunction chunks(text) {\n  const out = []; let rest = String(text || '').trim();\n  while (rest.length > MAX) {\n    let cut = rest.lastIndexOf('\\n', MAX);\n    if (cut < MAX * 0.5) cut = rest.lastIndexOf('. ', MAX) + 1;\n    if (cut <= 0) cut = MAX;\n    out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();\n  }\n  if (rest) out.push(rest);\n  return out;\n}\nfunction textMsg(to, body) {\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body } };\n}\n\nconst r = $('Log + Find Patient').first().json.r;\nreturn [{ json: { phone_number_id: $env.WHATSAPP_PHONE_NUMBER_ID,\n  payload: textMsg(r.wa_to, 'Sorry, something went wrong — our staff will reply shortly.') } }];\n"
+      }
+    },
+    {
+      "id": "cafb2742-6e50-58b4-b197-e9db7a73bd9c",
+      "name": "Send Fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/{{ $env.WA_GRAPH_VERSION || 'v23.0' }}/{{ $json.phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 400
+            }
+          }
+        }
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "__CRED:WhatsApp account__",
+          "name": "WhatsApp account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract": {
+      "main": [
+        [
+          {
+            "node": "Log + Find Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log + Find Patient": {
+      "main": [
+        [
+          {
+            "node": "Alert Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Staff": {
+      "main": [
+        [
+          {
+            "node": "Patient Waiting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patient Waiting?": {
+      "main": [
+        [
+          {
+            "node": "Fallback Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback Message": {
+      "main": [
+        [
+          {
+            "node": "Send Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

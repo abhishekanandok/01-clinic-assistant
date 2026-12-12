@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Sunrise Dental · Admin</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #18202a; --muted: #6b7684; --line: #e3e7ec;
+    --brand: #0f766e; --brand-ink: #ffffff; --brand-soft: #e6f4f2;
+    --warn: #b45309; --warn-soft: #fef3c7; --bad: #b91c1c; --bad-soft: #fee2e2;
+    --ok: #15803d; --ok-soft: #dcfce7; --info: #1d4ed8; --info-soft: #dbeafe;
+    --radius: 10px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; color: var(--ink); background: var(--bg); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--brand); }
+
+  .app { display: grid; grid-template-columns: 220px 1fr; height: 100vh; }
+  nav { background: #102a27; color: #cfe7e3; display: flex; flex-direction: column; overflow-y: auto; }
+  nav .brand { padding: 18px 18px 14px; color: #fff; font-weight: 650; font-size: 15px; letter-spacing: .2px; }
+  nav .brand small { display: block; font-weight: 400; color: #8fb8b1; font-size: 12px; margin-top: 2px; }
+  nav .group { padding: 10px 18px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #6f9d96; }
+  nav button { all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 7px 18px; color: #cfe7e3; }
+  nav button:hover { background: rgba(255,255,255,.06); color: #fff; }
+  nav button.active { background: rgba(255,255,255,.12); color: #fff; box-shadow: inset 3px 0 0 #5eead4; }
+  nav .badge { background: #f59e0b; color: #1f1300; border-radius: 99px; padding: 0 7px; font-size: 11px; font-weight: 600; }
+  nav .foot { margin-top: auto; padding: 14px 18px; font-size: 12px; color: #6f9d96; }
+
+  main { overflow-y: auto; padding: 22px 28px 60px; }
+  header.page { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  header.page h1 { font-size: 20px; margin: 0; font-weight: 650; }
+  header.page .sub { color: var(--muted); }
+  header.page .spacer { flex: 1; }
+
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: #c7ced6; }
+  .btn.primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .btn.danger { color: var(--bad); border-color: #f3c4c4; }
+  .btn.small { padding: 3px 9px; font-size: 12.5px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .seg button { border: 0; background: none; padding: 6px 11px; cursor: pointer; border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+
+  input[type=text], input[type=search], input[type=number], input[type=date], input[type=time], input[type=datetime-local], select, textarea {
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; background: #fff; min-width: 0; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #99f6e4; border-color: var(--brand); }
+  textarea { width: 100%; resize: vertical; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
+  .card .k { color: var(--muted); font-size: 12.5px; }
+  .card .v { font-size: 26px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .card.alert .v { color: var(--warn); }
+  .card.bad .v { color: var(--bad); }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 18px; }
+  .panel > h2 { font-size: 14.5px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+  .panel > h2 .spacer { flex: 1; }
+  .panel .body { padding: 14px 16px; }
+  .grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .toolbar input[type=search] { width: 240px; }
+  .toolbar .spacer { flex: 1; }
+  .muted { color: var(--muted); }
+
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: #fafbfc; position: sticky; top: 0; cursor: pointer; user-select: none; white-space: nowrap; }
+  th.sorted::after { content: " ↓"; } th.sorted.asc::after { content: " ↑"; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #f8fafb; }
+  td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+  td .clip { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .empty { padding: 28px; text-align: center; color: var(--muted); }
+  .pager { display: flex; gap: 8px; align-items: center; padding: 10px 12px; justify-content: flex-end; color: var(--muted); }
+
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; background: #eef1f4; color: #3b4652; white-space: nowrap; }
+  .pill.booked { background: var(--info-soft); color: var(--info); }
+  .pill.confirmed, .pill.yes, .pill.info { background: var(--ok-soft); color: var(--ok); }
+  .pill.cancelled, .pill.error { background: var(--bad-soft); color: var(--bad); }
+  .pill.no_show, .pill.warn, .pill.paused { background: var(--warn-soft); color: var(--warn); }
+  .pill.completed { background: #ede9fe; color: #6d28d9; }
+
+  .drawer-bg { position: fixed; inset: 0; background: rgba(15,23,32,.35); display: none; z-index: 20; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--panel); z-index: 21;
+            transform: translateX(100%); transition: transform .18s ease; display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(0,0,0,.12); }
+  .drawer.open { transform: none; }
+  .drawer-bg.open { display: block; }
+  .drawer header { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .drawer header h3 { margin: 0; font-size: 16px; flex: 1; }
+  .drawer .content { padding: 16px 18px; overflow-y: auto; flex: 1; }
+  .drawer footer { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+  .drawer footer .spacer { flex: 1; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .field label .hint { font-weight: 400; }
+  .field input[type=text], .field input[type=number], .field input[type=date], .field input[type=time],
+  .field input[type=datetime-local], .field select { width: 100%; }
+  .field .ro { padding: 6px 0; color: var(--ink); word-break: break-word; white-space: pre-wrap; }
+  .note { background: var(--warn-soft); color: #7c4a03; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-bottom: 12px; }
+  .note.info { background: var(--info-soft); color: #1e3a8a; }
+
+  .chat { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+  .bubble { max-width: 82%; padding: 8px 11px; border-radius: 12px; white-space: pre-wrap; word-break: break-word; font-size: 13.5px; }
+  .bubble.human { align-self: flex-end; background: #dcf8c6; border-bottom-right-radius: 4px; }
+  .bubble.ai { align-self: flex-start; background: #f1f3f5; border-bottom-left-radius: 4px; }
+  .bubble .who { font-size: 11px; color: var(--muted); margin-bottom: 2px; font-weight: 600; }
+
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #102a27; color: #fff; padding: 9px 16px;
+           border-radius: 8px; z-index: 40; box-shadow: var(--shadow); opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+  .toast.show { opacity: 1; }
+  .toast.err { background: var(--bad); }
+  .list-row { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .list-row:last-child { border-bottom: 0; }
+  .list-row .main { flex: 1; min-width: 0; }
+  .list-row .main .t { font-weight: 600; }
+  .prompt-area { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-height: 60vh; }
+
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    nav { flex-direction: row; overflow-x: auto; }
+    nav .brand, nav .group, nav .foot { display: none; }
+    nav button { padding: 12px 14px; white-space: nowrap; }
+    main { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav id="nav">
+    <div class="brand">Sunrise Dental <small>WhatsApp receptionist · admin</small></div>
+  </nav>
+  <main id="main"><div class="empty">Loading…</div></main>
+</div>
+
+<div class="drawer-bg" id="drawerBg"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <header><h3 id="drawerTitle"></h3><button class="btn small" id="drawerClose">Close</button></header>
+  <div class="content" id="drawerBody"></div>
+  <footer id="drawerFoot"></footer>
+</aside>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const API = "/dashboard/api";
+const TZ = "Asia/Kolkata";
+
+// ------------------------------------------------------------------ page config
+const PAGES = [
+  { id: "overview", label: "Overview", group: "Today" },
+  { id: "appointment", label: "Appointments", group: "Today", table: "appointment",
+    cols: ["id", "starts_at", "_patient", "_doctor", "reason", "status", "reminder_sent_at"],
+    scopes: true, statusFilter: true,
+    note: "Edits here change the database only. They do not move or delete the Google Calendar event and do not message the patient." },
+  { id: "conversations", label: "Conversations", group: "Today", table: "conversation_state" },
+  { id: "patient", label: "Patients", group: "Data", table: "patient",
+    cols: ["id", "name", "phone", "preferred_language", "_upcoming", "consent_at", "opted_out_at", "created_at"] },
+  { id: "doctor", label: "Doctors", group: "Clinic setup", table: "doctor",
+    cols: ["id", "name", "specialty", "google_calendar_id", "active"],
+    note: "Set inactive instead of deleting a doctor who has appointments. google_calendar_id: 'primary' or the calendar's ID (Google Calendar → Settings → the calendar)." },
+  { id: "working_hours", label: "Working hours", group: "Clinic setup", table: "working_hours",
+    cols: ["_doctor", "_day", "start_time", "end_time", "slot_minutes"], doctorFilter: true,
+    note: "One row per doctor, weekday and session. Weekday 0 = Sunday … 6 = Saturday. Changes apply to new bookings immediately." },
+  { id: "holiday", label: "Holidays", group: "Clinic setup", table: "holiday", cols: ["date", "reason"],
+    note: "The bot will not offer slots on these dates. Existing bookings on a new holiday are not moved automatically." },
+  { id: "clinic", label: "Clinic info & FAQ", group: "Clinic setup", table: "clinic" },
+  { id: "prompt", label: "Bot prompt", group: "Clinic setup" },
+  { id: "event_log", label: "Activity log", group: "Logs", table: "event_log", cols: ["ts", "level", "workflow", "phone", "message", "payload"] },
+  { id: "inbound_message", label: "Inbound messages", group: "Logs", table: "inbound_message", cols: ["received_at", "phone", "type", "body"] },
+  { id: "n8n_chat_histories", label: "Chat memory (raw)", group: "Logs", table: "n8n_chat_histories", cols: ["id", "session_id", "message"] },
+];
+const LONG_TEXT = new Set(["faq_markdown", "emergency_text", "address", "body", "message", "paused_reason", "reason"]);
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+let META = null, state = { page: "overview" }, STATS = null;
+
+// ------------------------------------------------------------------ helpers
+const $ = (s, el = document) => el.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nice = n => n.replace(/^_/, "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+
+async function api(body) {
+  const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" });
+  if (r.status === 401) { location.reload(); throw new Error("Please sign in again"); }
+  let data; try { data = await r.json(); } catch { throw new Error("Server error (" + r.status + ")"); }
+  if (!data.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+function toast(msg, err = false) {
+  const t = $("#toast"); t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
+  clearTimeout(toast._t); toast._t = setTimeout(() => (t.className = "toast"), err ? 5000 : 2200);
+}
+function fmtTs(v, withYear = false) {
+  if (!v) return "";
+  const d = new Date(v); if (isNaN(d)) return esc(v);
+  return d.toLocaleString("en-IN", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short", ...(withYear ? { year: "numeric" } : {}), hour: "numeric", minute: "2-digit" });
+}
+function fmtDate(v) {
+  if (!v) return ""; const d = new Date(v + "T00:00:00+05:30");
+  return isNaN(d) ? esc(v) : d.toLocaleDateString("en-IN", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short", year: "numeric" });
+}
+function colMeta(table, name) { return (META.tables[table].columns || []).find(c => c.name === name); }
+function lookupLabel(fk, id) { const l = (META.lookups[fk] || []).find(x => String(x.id) === String(id)); return l ? l.label : id; }
+function todayIST() { return new Date().toLocaleDateString("en-CA", { timeZone: TZ }); }
+
+function cell(table, name, row) {
+  const v = row[name];
+  if (v === null || v === undefined || v === "") return '<span class="muted">—</span>';
+  const c = name.startsWith("_") ? null : colMeta(table, name);
+  const t = c ? c.type : "";
+  if (name === "status" || name === "level") return `<span class="pill ${esc(v)}">${esc(String(v).replace("_", " "))}</span>`;
+  if (t === "boolean") return v ? (name === "bot_paused" ? '<span class="pill paused">paused</span>' : '<span class="pill yes">yes</span>') : '<span class="muted">no</span>';
+  if (t.startsWith("timestamp")) return esc(fmtTs(v));
+  if (t === "date") return esc(fmtDate(v));
+  if (t.startsWith("time")) return esc(String(v).slice(0, 5));
+  if (c && c.fk && c.fk !== "patient") return esc(lookupLabel(c.fk, v));
+  if (t === "jsonb" || typeof v === "object") return `<span class="clip mono">${esc(JSON.stringify(v))}</span>`;
+  return `<span class="clip">${esc(v)}</span>`;
+}
+
+// ------------------------------------------------------------------ navigation
+function renderNav() {
+  const nav = $("#nav"); let html = nav.querySelector(".brand").outerHTML, group = null;
+  for (const p of PAGES) {
+    if (p.group !== group) { group = p.group; html += `<div class="group">${esc(group)}</div>`; }
+    const badge = p.id === "conversations" && STATS && STATS.paused ? `<span class="badge">${STATS.paused}</span>` : "";
+    html += `<button data-page="${p.id}" class="${state.page === p.id ? "active" : ""}">${esc(p.label)}${badge}</button>`;
+  }
+  html += `<div class="foot">Times shown in IST<br><a href="/" style="color:#8fb8b1">Open n8n →</a></div>`;
+  nav.innerHTML = html;
+  nav.querySelectorAll("button[data-page]").forEach(b => b.onclick = () => go(b.dataset.page));
+}
+function go(page, extra = {}) {
+  state = { page, ...extra }; location.hash = page; renderNav(); render();
+}
+async function render() {
+  const p = PAGES.find(x => x.id === state.page) || PAGES[0];
+  const main = $("#main"); main.scrollTop = 0;
+  try {
+    if (p.id === "overview") return await renderOverview(main);
+    if (p.id === "conversations") return await renderConversations(main);
+    if (p.id === "clinic") return await renderClinic(main);
+    if (p.id === "prompt") return await renderPrompt(main);
+    return await renderTable(main, p);
+  } catch (e) { main.innerHTML = `<div class="panel"><div class="body">⚠️ ${esc(e.message)}</div></div>`; }
+}
+
+// ------------------------------------------------------------------ overview
+async function renderOverview(main) {
+  STATS = await api({ action: "stats" }); renderNav();
+  const s = STATS;
+  const card = (k, v, cls = "", page = "") => `<div class="card ${cls}" ${page ? `data-go="${page}" style="cursor:pointer"` : ""}><div class="k">${k}</div><div class="v">${v}</div></div>`;
+  main.innerHTML = `
+    <header class="page"><h1>Overview</h1><span class="sub">${esc(s.now)} IST</span><span class="spacer"></span>
+      <button class="btn" id="refresh">Refresh</button></header>
+    <div class="cards">
+      ${card("Appointments today", s.today_count, "", "appointment")}
+      ${card("Next 7 days", s.week_count, "", "appointment")}
+      ${card("Bot paused (needs staff)", s.paused, s.paused ? "alert" : "", "conversations")}
+      ${card("Messages, last 24h", s.messages_24h, "", "inbound_message")}
+      ${card("Handoffs, 7 days", s.handoffs_7d, "", "event_log")}
+      ${card("Cancellations, 7 days", s.cancelled_7d, "", "appointment")}
+      ${card("Errors, 24h", s.errors_24h, s.errors_24h ? "bad" : "", "event_log")}
+      ${card("Patients", s.patients, "", "patient")}
+    </div>
+    <div class="grid2">
+      <section class="panel"><h2>Upcoming appointments <span class="muted" style="font-weight:400">· next 7 days</span></h2>
+        <div class="tablewrap">${s.upcoming.length ? `<table><thead><tr><th>When</th><th>Patient</th><th>Doctor</th><th>Reason</th><th>Status</th></tr></thead><tbody>
+          ${s.upcoming.map(a => `<tr data-appt="${a.id}"><td>${esc(a.label)}</td><td>${esc(a.patient)}<div class="muted">${esc(a.phone)}</div></td>
+            <td>${esc(a.doctor)}</td><td>${esc(a.reason || "")}</td><td>
+            <select data-status="${a.id}">${["booked", "confirmed", "completed", "no_show", "cancelled"].map(x => `<option ${x === a.status ? "selected" : ""}>${x}</option>`).join("")}</select></td></tr>`).join("")}
+          </tbody></table>` : `<div class="empty">No upcoming appointments.</div>`}</div>
+      </section>
+      <div>
+        <section class="panel"><h2>Waiting for staff</h2><div class="body">
+          ${s.paused_list.length ? s.paused_list.map(c => `<div class="list-row"><div class="main"><div class="t">${esc(c.patient || c.phone)}</div>
+            <div class="muted">${esc(c.phone)} · ${esc(c.reason || "")} · ${esc(fmtTs(c.paused_at))}</div></div>
+            <button class="btn small" data-chat="${esc(c.phone)}">Chat</button><button class="btn small primary" data-resume="${esc(c.phone)}">Resume bot</button></div>`).join("")
+          : `<div class="muted">Nobody is waiting. The bot is handling every conversation.</div>`}
+        </div></section>
+        <section class="panel"><h2>Recent activity<span class="spacer"></span><button class="btn small" data-go="event_log">All</button></h2><div class="body">
+          ${s.recent.length ? s.recent.map(e => `<div class="list-row"><span class="pill ${esc(e.level)}">${esc(e.level)}</span>
+            <div class="main"><div>${esc(e.message)}</div><div class="muted">${esc(e.workflow || "")}${e.phone ? " · " + esc(e.phone) : ""} · ${esc(fmtTs(e.ts))}</div></div></div>`).join("")
+          : `<div class="muted">No activity yet.</div>`}
+        </div></section>
+      </div>
+    </div>`;
+  $("#refresh").onclick = () => render();
+  main.querySelectorAll("[data-go]").forEach(el => el.onclick = () => go(el.dataset.go));
+  main.querySelectorAll("[data-resume]").forEach(b => b.onclick = async () => { await setPaused(b.dataset.resume, false); render(); });
+  main.querySelectorAll("[data-chat]").forEach(b => b.onclick = () => openChat(b.dataset.chat));
+  main.querySelectorAll("select[data-status]").forEach(sel => {
+    sel.onclick = e => e.stopPropagation();
+    sel.onchange = async () => {
+      try { await api({ action: "update", table: "appointment", id: sel.dataset.status, changes: { status: sel.value } }); toast("Status updated"); }
+      catch (e) { toast(e.message, true); }
+    };
+  });
+  main.querySelectorAll("tr[data-appt]").forEach(tr => tr.onclick = async () => {
+    const d = await api({ action: "list", table: "appointment", filter: { id: Number(tr.dataset.appt) } });
+    if (d.rows[0]) openEditor("appointment", d.rows[0], () => render());
+  });
+}
+async function setPaused(phone, paused) {
+  try {
+    await api({ action: "update", table: "conversation_state", id: phone, changes: paused ? { bot_paused: true, paused_reason: "paused from dashboard" } : { bot_paused: false, paused_reason: null, paused_at: null } });
+    toast(paused ? "Bot paused for " + phone : "Bot resumed for " + phone);
+  } catch (e) { toast(e.message, true); }
+}
+
+// ------------------------------------------------------------------ generic table page
+async function renderTable(main, p) {
+  const t = p.table, cfg = META.tables[t];
+  state.q ??= ""; state.offset ??= 0; state.limit ??= 50;
+  if (p.scopes && state.scope === undefined) state.scope = "upcoming";
+  const filter = { ...(state.filter || {}) };
+  if (state.status) filter.status = state.status;
+  if (state.doctor) filter.doctor_id = Number(state.doctor);
+  let date_from = state.date_from || null, date_to = state.date_to || null;
+  if (p.scopes && state.scope === "upcoming") { date_from = todayIST(); date_to = null; }
+  if (p.scopes && state.scope === "today") { date_from = todayIST(); date_to = todayIST(); }
+  const sortDefault = p.scopes && state.scope !== "all" ? { sort: "starts_at", dir: "asc" } : {};
+  const req = { action: "list", table: t, q: state.q || null, limit: state.limit, offset: state.offset,
+    filter: Object.keys(filter).length ? filter : null, date_from, date_to, ...sortDefault,
+    ...(state.sort ? { sort: state.sort, dir: state.dir } : {}) };
+  const d = await api(req);
+  const readonly = cfg.readonly === "*";
+  const cols = p.cols || (cfg.columns || []).map(c => c.name);
+  const page = Math.floor(state.offset / state.limit) + 1, pages = Math.max(1, Math.ceil(d.total / state.limit));
+
+  main.innerHTML = `
+    <header class="page"><h1>${esc(p.label)}</h1><span class="sub">${d.total} row${d.total === 1 ? "" : "s"}</span><span class="spacer"></span>
+      ${readonly ? "" : `<button class="btn primary" id="add">+ Add</button>`}</header>
+    ${p.note ? `<div class="note info">${esc(p.note)}</div>` : ""}
+    ${state.filter ? `<div class="note">Filtered: ${esc(Object.entries(state.filter).map(([k, v]) => k + " = " + v).join(", "))} · <a href="#" id="clearFilter">clear</a></div>` : ""}
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Search…" value="${esc(state.q)}">
+      ${p.scopes ? `<div class="seg">${["upcoming", "today", "all"].map(s => `<button data-scope="${s}" class="${state.scope === s ? "on" : ""}">${nice(s)}</button>`).join("")}</div>` : ""}
+      ${p.statusFilter ? `<select id="status"><option value="">Any status</option>${colMeta(t, "status").enum.map(x => `<option ${state.status === x ? "selected" : ""}>${x}</option>`).join("")}</select>` : ""}
+      ${p.doctorFilter ? `<select id="doctor"><option value="">All doctors</option>${META.lookups.doctor.map(x => `<option value="${x.id}" ${String(state.doctor) === String(x.id) ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select>` : ""}
+      ${cfg.date_col && !(p.scopes && state.scope !== "all") ? `<span class="muted">From</span><input type="date" id="df" value="${esc(state.date_from || "")}"><span class="muted">to</span><input type="date" id="dt" value="${esc(state.date_to || "")}">` : ""}
+      <span class="spacer"></span><button class="btn" id="reload">Refresh</button>
+    </div>
+    <section class="panel"><div class="tablewrap">
+      ${d.rows.length ? `<table><thead><tr>${cols.map(c => `<th data-sort="${c.startsWith("_") ? "" : c}" class="${state.sort === c ? "sorted " + (state.dir === "asc" ? "asc" : "") : ""}">${esc(nice(c))}</th>`).join("")}</tr></thead>
+        <tbody>${d.rows.map((r, i) => `<tr data-i="${i}">${cols.map(c => `<td class="${["payload", "message", "session_id"].includes(c) ? "mono" : ""}">${cell(t, c, r)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+      : `<div class="empty">Nothing here${state.q ? " for “" + esc(state.q) + "”" : ""}.</div>`}
+    </div>
+    <div class="pager">Page ${page} of ${pages}
+      <button class="btn small" id="prev" ${state.offset <= 0 ? "disabled" : ""}>‹ Prev</button>
+      <button class="btn small" id="next" ${state.offset + state.limit >= d.total ? "disabled" : ""}>Next ›</button></div></section>`;
+
+  let qt; $("#q").oninput = e => { clearTimeout(qt); qt = setTimeout(() => { state.q = e.target.value; state.offset = 0; render(); }, 350); };
+  $("#reload").onclick = () => render();
+  $("#prev").onclick = () => { state.offset = Math.max(0, state.offset - state.limit); render(); };
+  $("#next").onclick = () => { state.offset += state.limit; render(); };
+  if ($("#clearFilter")) $("#clearFilter").onclick = e => { e.preventDefault(); delete state.filter; state.offset = 0; render(); };
+  main.querySelectorAll("[data-scope]").forEach(b => b.onclick = () => { state.scope = b.dataset.scope; state.offset = 0; delete state.sort; render(); });
+  if ($("#status")) $("#status").onchange = e => { state.status = e.target.value; state.offset = 0; render(); };
+  if ($("#doctor")) $("#doctor").onchange = e => { state.doctor = e.target.value; state.offset = 0; render(); };
+  if ($("#df")) $("#df").onchange = e => { state.date_from = e.target.value; state.offset = 0; render(); };
+  if ($("#dt")) $("#dt").onchange = e => { state.date_to = e.target.value; state.offset = 0; render(); };
+  main.querySelectorAll("th[data-sort]").forEach(th => th.onclick = () => {
+    const c = th.dataset.sort; if (!c) return;
+    if (state.sort === c) state.dir = state.dir === "asc" ? "desc" : "asc"; else { state.sort = c; state.dir = "desc"; }
+    render();
+  });
+  main.querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => openEditor(t, d.rows[Number(tr.dataset.i)], () => render()));
+  if ($("#add")) $("#add").onclick = () => openEditor(t, null, () => render());
+}
+
+// ------------------------------------------------------------------ editor drawer
+function inputFor(table, c, value, isNew) {
+  const cfg = META.tables[table];
+  const ro = cfg.readonly === "*" || (Array.isArray(cfg.readonly) && cfg.readonly.includes(c.name) && !(isNew && c.name === cfg.pk && c.name !== "id"));
+  const id = "f_" + c.name;
+  if (ro) {
+    let shown = value;
+    if (value && c.type.startsWith("timestamp")) shown = fmtTs(value, true);
+    else if (value && typeof value === "object") shown = JSON.stringify(value, null, 2);
+    return isNew ? "" : `<div class="field"><label>${esc(nice(c.name))}</label><div class="ro ${typeof value === "object" ? "mono" : ""}">${value === null || value === undefined || value === "" ? '<span class="muted">—</span>' : esc(shown)}</div></div>`;
+  }
+  let ctl;
+  const v = value ?? "";
+  if (c.type === "boolean") ctl = `<label style="display:flex;gap:8px;align-items:center;font-weight:400;color:var(--ink)"><input type="checkbox" id="${id}" ${value ? "checked" : ""}> ${c.name === "bot_paused" ? "Bot paused (staff handles this chat)" : "Yes"}</label>`;
+  else if (c.type === "enum") ctl = `<select id="${id}">${c.nullable ? '<option value="">—</option>' : ""}${c.enum.map(x => `<option ${x === value ? "selected" : ""}>${x}</option>`).join("")}</select>`;
+  else if (c.fk === "doctor" || c.fk === "clinic") ctl = `<select id="${id}">${c.nullable ? '<option value="">—</option>' : ""}${META.lookups[c.fk].map(x => `<option value="${x.id}" ${String(x.id) === String(value) ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select>`;
+  else if (c.name === "weekday") ctl = `<select id="${id}">${DAYS.map((dname, i) => `<option value="${i}" ${String(i) === String(value) ? "selected" : ""}>${dname}</option>`).join("")}</select>`;
+  else if (["integer", "smallint", "bigint", "numeric"].includes(c.type)) ctl = `<input type="number" id="${id}" value="${esc(v)}">`;
+  else if (c.type === "date") ctl = `<input type="date" id="${id}" value="${esc(v)}">`;
+  else if (c.type.startsWith("time without")) ctl = `<input type="time" id="${id}" value="${esc(String(v).slice(0, 5))}">`;
+  else if (c.type.startsWith("timestamp")) ctl = `<input type="datetime-local" id="${id}" value="${esc(String(v).slice(0, 16))}">`;
+  else if (c.type === "jsonb") ctl = `<textarea id="${id}" rows="4" class="mono">${esc(value ? JSON.stringify(value, null, 2) : "")}</textarea>`;
+  else if (LONG_TEXT.has(c.name)) ctl = `<textarea id="${id}" rows="${c.name === "faq_markdown" ? 18 : 3}">${esc(v)}</textarea>`;
+  else ctl = `<input type="text" id="${id}" value="${esc(v)}">`;
+  const hint = c.name === "phone" ? " (E.164, e.g. +919876543210)" : c.type.startsWith("timestamp") ? " (IST)" : c.name === "patient_id" ? " (patient id)" : "";
+  return `<div class="field"><label for="${id}">${esc(nice(c.name))}<span class="hint muted">${esc(hint)}</span>${!c.nullable && !c.has_default ? ' <span style="color:var(--bad)">*</span>' : ""}</label>${ctl}</div>`;
+}
+function readField(c) {
+  const el = document.getElementById("f_" + c.name); if (!el) return undefined;
+  if (c.type === "boolean") return el.checked;
+  const raw = el.value;
+  if (raw === "") return c.type === "text" || c.type === "character varying" ? (c.nullable ? null : "") : null;
+  if (["integer", "smallint", "bigint", "numeric"].includes(c.type) || c.fk || c.name === "weekday") return Number(raw);
+  if (c.type === "jsonb") { try { return JSON.parse(raw); } catch { throw new Error(nice(c.name) + " is not valid JSON"); } }
+  return raw;
+}
+function normalizeForCompare(c, v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === "") return null;
+  if (c.type.startsWith("timestamp")) return String(v).slice(0, 16);
+  if (c.type.startsWith("time without")) return String(v).slice(0, 5);
+  if (c.type === "jsonb") return JSON.stringify(v);
+  return String(v);
+}
+function openEditor(table, row, onDone) {
+  const cfg = META.tables[table], isNew = !row, readonly = cfg.readonly === "*";
+  const page = PAGES.find(p => p.table === table);
+  const cols = cfg.columns;
+  $("#drawerTitle").textContent = (isNew ? "New " : "") + (page ? page.label.replace(/s$/, "") : table) + (isNew ? "" : " · " + row[cfg.pk]);
+  let extras = "";
+  if (!isNew && table === "appointment") extras = `<div class="note">${esc(page.note)}</div><div class="field"><label>Patient</label><div class="ro">${esc(row._patient || "")}</div></div>`;
+  if (!isNew && table === "conversation_state") extras = `<div class="field"><label>Patient</label><div class="ro">${esc(row._patient || "(unknown)")} · ${row._messages} messages in memory</div></div>`;
+  if (!isNew && table === "working_hours") extras = `<div class="field"><label>Summary</label><div class="ro">${esc(row._doctor)} · ${esc(row._day)}</div></div>`;
+  $("#drawerBody").innerHTML = extras + cols.map(c => inputFor(table, c, row ? row[c.name] : (c.name === "clinic_id" ? 1 : null), isNew)).join("");
+
+  const foot = [];
+  if (!isNew && (table === "conversation_state" || table === "patient")) foot.push(`<button class="btn" id="dChat">View chat</button>`);
+  if (!isNew && table === "patient") foot.push(`<button class="btn" id="dAppts">Appointments</button>`);
+  if (!isNew && !readonly && !cfg.no_delete) foot.push(`<button class="btn danger" id="dDel">Delete</button>`);
+  foot.push(`<span class="spacer"></span><button class="btn" id="dCancel">Cancel</button>`);
+  if (!readonly) foot.push(`<button class="btn primary" id="dSave">${isNew ? "Create" : "Save changes"}</button>`);
+  $("#drawerFoot").innerHTML = foot.join("");
+  openDrawer();
+
+  $("#dCancel").onclick = closeDrawer;
+  if ($("#dChat")) $("#dChat").onclick = () => openChat(row.phone);
+  if ($("#dAppts")) $("#dAppts").onclick = () => { closeDrawer(); go("appointment", { scope: "all", filter: { patient_id: row.id } }); };
+  if ($("#dDel")) $("#dDel").onclick = async () => {
+    if (!confirm("Delete this row permanently?")) return;
+    try { await api({ action: "delete", table, id: String(row[cfg.pk]) }); toast("Deleted"); closeDrawer(); onDone && onDone(); }
+    catch (e) { toast(e.message, true); }
+  };
+  if ($("#dSave")) $("#dSave").onclick = async () => {
+    try {
+      const vals = {};
+      for (const c of cols) {
+        const v = readField(c); if (v === undefined) continue;
+        if (isNew) { if (v !== null && v !== "") vals[c.name] = v; }
+        else if (normalizeForCompare(c, v) !== normalizeForCompare(c, row[c.name])) vals[c.name] = v;
+      }
+      if (table === "appointment" && vals.starts_at && !vals.ends_at && isNew) {
+        const s = new Date(vals.starts_at + ":00+05:30"); s.setMinutes(s.getMinutes() + 30);
+        vals.ends_at = s.toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 16);
+      }
+      if (table === "conversation_state" && vals.bot_paused === true && !vals.paused_at) vals.paused_at = new Date().toISOString();
+      if (!isNew && !Object.keys(vals).length) { toast("No changes"); return; }
+      await api(isNew ? { action: "insert", table, values: vals } : { action: "update", table, id: String(row[cfg.pk]), changes: vals });
+      toast(isNew ? "Created" : "Saved"); closeDrawer(); onDone && onDone();
+      if (["doctor", "clinic"].includes(table)) META = await api({ action: "meta" });
+    } catch (e) { toast(e.message, true); }
+  };
+}
+function openDrawer() { $("#drawer").classList.add("open"); $("#drawerBg").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false"); }
+function closeDrawer() { $("#drawer").classList.remove("open"); $("#drawerBg").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); }
+$("#drawerClose").onclick = closeDrawer; $("#drawerBg").onclick = closeDrawer;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+// ------------------------------------------------------------------ conversations + chat
+async function renderConversations(main) {
+  const d = await api({ action: "list", table: "conversation_state", q: state.q || null, limit: 100 });
+  main.innerHTML = `
+    <header class="page"><h1>Conversations</h1><span class="sub">${d.total} patient${d.total === 1 ? "" : "s"}</span><span class="spacer"></span>
+      <input type="search" id="q" placeholder="Search phone or name…" value="${esc(state.q || "")}"><button class="btn" id="reload">Refresh</button></header>
+    <div class="note info">Paused means the bot stays silent for that patient and forwards their messages to staff on Telegram. Resume when you're done.</div>
+    <section class="panel"><div class="body">
+      ${d.rows.length ? d.rows.map(r => `<div class="list-row">
+        <div class="main"><div class="t">${esc(r._patient || r.phone)} ${r.bot_paused ? '<span class="pill paused">paused</span>' : '<span class="pill yes">bot active</span>'}</div>
+          <div class="muted">${esc(r.phone)} · last message ${esc(fmtTs(r.last_inbound_at) || "—")} · ${r._messages} in memory${r.bot_paused && r.paused_reason ? " · " + esc(r.paused_reason) : ""}</div></div>
+        <button class="btn small" data-chat="${esc(r.phone)}">View chat</button>
+        <button class="btn small ${r.bot_paused ? "primary" : ""}" data-toggle="${esc(r.phone)}" data-paused="${r.bot_paused}">${r.bot_paused ? "Resume bot" : "Pause bot"}</button>
+      </div>`).join("") : `<div class="empty">No conversations yet.</div>`}
+    </div></section>`;
+  let qt; $("#q").oninput = e => { clearTimeout(qt); qt = setTimeout(() => { state.q = e.target.value; render(); }, 350); };
+  $("#reload").onclick = () => render();
+  main.querySelectorAll("[data-chat]").forEach(b => b.onclick = () => openChat(b.dataset.chat));
+  main.querySelectorAll("[data-toggle]").forEach(b => b.onclick = async () => { await setPaused(b.dataset.toggle, b.dataset.paused !== "true"); STATS = await api({ action: "stats" }); renderNav(); render(); });
+}
+function msgParts(m) {
+  const type = m.type || (m.id && m.id.includes && m.id.includes("HumanMessage") ? "human" : "ai");
+  const content = m.content ?? (m.data && m.data.content) ?? (m.kwargs && m.kwargs.content) ?? "";
+  return { who: type === "human" ? "human" : "ai", text: typeof content === "string" ? content : JSON.stringify(content) };
+}
+async function openChat(phone) {
+  $("#drawerTitle").textContent = "Chat · " + phone;
+  $("#drawerBody").innerHTML = `<div class="muted">Loading…</div>`;
+  $("#drawerFoot").innerHTML = `<button class="btn danger" id="cClear">Clear bot memory</button><span class="spacer"></span><button class="btn" id="cClose">Close</button>`;
+  openDrawer();
+  $("#cClose").onclick = closeDrawer;
+  $("#cClear").onclick = async () => {
+    if (!confirm("Forget this conversation? The bot will start fresh with this patient. Bookings are not affected.")) return;
+    try { const r = await api({ action: "clear_chat", session_id: phone }); toast(`Cleared ${r.deleted} messages`); openChat(phone); }
+    catch (e) { toast(e.message, true); }
+  };
+  try {
+    const d = await api({ action: "chat", session_id: phone });
+    $("#drawerBody").innerHTML = d.messages.length
+      ? `<div class="note info">The bot's memory: the last messages it remembers (window of 12). The full inbound history is under Logs → Inbound messages.</div><div class="chat">${d.messages.map(x => { const p = msgParts(x.message); return `<div class="bubble ${p.who}"><div class="who">${p.who === "human" ? "Patient" : "Receptionist"}</div>${esc(p.text)}</div>`; }).join("")}</div>`
+      : `<div class="empty">No messages in memory for this number.</div>`;
+  } catch (e) { $("#drawerBody").innerHTML = `⚠️ ${esc(e.message)}`; }
+}
+
+// ------------------------------------------------------------------ clinic (single row form)
+async function renderClinic(main) {
+  const d = await api({ action: "list", table: "clinic", limit: 5 });
+  const row = d.rows[0];
+  main.innerHTML = `<header class="page"><h1>Clinic info & FAQ</h1><span class="spacer"></span><button class="btn primary" id="save">Save changes</button></header>
+    <div class="note info">The receptionist answers only from these facts. Edits are live for the very next WhatsApp message. Timings must also match <a href="#working_hours" id="toWh">Working hours</a>, which drive bookable slots.</div>
+    <section class="panel"><div class="body" id="clinicForm">${META.tables.clinic.columns.map(c => inputFor("clinic", c, row[c.name], false)).join("")}</div></section>`;
+  $("#toWh").onclick = e => { e.preventDefault(); go("working_hours"); };
+  $("#save").onclick = async () => {
+    try {
+      const changes = {};
+      for (const c of META.tables.clinic.columns) {
+        const v = readField(c); if (v === undefined) continue;
+        if (normalizeForCompare(c, v) !== normalizeForCompare(c, row[c.name])) changes[c.name] = v;
+      }
+      if (!Object.keys(changes).length) return toast("No changes");
+      await api({ action: "update", table: "clinic", id: String(row.id), changes });
+      toast("Saved. The bot uses it from the next message"); META = await api({ action: "meta" }); render();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+// ------------------------------------------------------------------ prompt
+async function renderPrompt(main) {
+  const d = await api({ action: "get_prompt" });
+  const custom = !!d.override;
+  main.innerHTML = `<header class="page"><h1>Bot prompt</h1>
+      <span class="pill ${custom ? "warn" : "yes"}">${custom ? "Custom prompt active" : "Using default"}</span>
+      <span class="sub">${custom && d.updated_at ? "saved " + esc(fmtTs(d.updated_at)) : "from prompts/receptionist.md"}</span>
+      <span class="spacer"></span>
+      ${custom ? `<button class="btn danger" id="reset">Reset to default</button>` : ""}
+      <button class="btn primary" id="save">Save as custom prompt</button></header>
+    <div class="note">This is the receptionist's instruction sheet. Placeholders like <code>{{clinic_name}}</code>, <code>{{faq}}</code>, <code>{{date_table}}</code>, <code>{{doctors}}</code>, <code>{{holidays}}</code>, <code>{{emergency_text}}</code>, <code>{{now}}</code>, <code>{{patient_name}}</code>, <code>{{patient_phone}}</code> and <code>{{upcoming}}</code> are filled in automatically. Keep the safety and confirm-before-booking rules. Changes are live from the next message.</div>
+    <section class="panel"><div class="body"><textarea id="prompt" class="prompt-area" spellcheck="false">${esc(d.override || d.default || "")}</textarea></div></section>`;
+  $("#save").onclick = async () => {
+    try { await api({ action: "save_prompt", value: $("#prompt").value }); toast("Saved. Live from the next message"); render(); }
+    catch (e) { toast(e.message, true); }
+  };
+  if ($("#reset")) $("#reset").onclick = async () => {
+    if (!confirm("Discard the custom prompt and go back to the default?")) return;
+    try { await api({ action: "reset_prompt" }); toast("Back to default"); render(); } catch (e) { toast(e.message, true); }
+  };
+}
+
+// ------------------------------------------------------------------ boot
+(async function boot() {
+  try {
+    META = await api({ action: "meta" });
+    const h = location.hash.replace("#", "");
+    state.page = PAGES.some(p => p.id === h) ? h : "overview";
+    STATS = await api({ action: "stats" });
+    renderNav(); render();
+    window.addEventListener("hashchange", () => { const p = location.hash.replace("#", ""); if (p !== state.page && PAGES.some(x => x.id === p)) go(p); });
+  } catch (e) {
+    $("#main").innerHTML = `<div class="panel"><div class="body">⚠️ Could not reach the dashboard API: ${esc(e.message)}</div></div>`;
+  }
+})();
+</script>
+</body>
+</html>

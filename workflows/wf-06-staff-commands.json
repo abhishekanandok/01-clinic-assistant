@@ -1,0 +1,283 @@
+{
+  "name": "Clinic WF-06 staff-commands",
+  "nodes": [
+    {
+      "id": "f5e4f819-4f8a-515b-b783-b2c4860b8cac",
+      "name": "When called by the router",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "wa_to",
+              "type": "string"
+            },
+            {
+              "name": "text",
+              "type": "string"
+            },
+            {
+              "name": "phone_number_id",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "14691dca-2058-5f97-af23-744f4d8a0d4b",
+      "name": "Parse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst text = String($json.text || '').trim();\nconst m = text.match(/^\\/reply\\s+(\\+?\\d[\\d\\s-]{7,})\\s+([\\s\\S]+)$/i);\nreturn [{ json: { ...$json, text, is_reply: !!m,\n  reply_to: m ? m[1].replace(/\\D/g, '') : null, reply_text: m ? m[2].trim() : null } }];\n"
+      }
+    },
+    {
+      "id": "2d54aa3c-3801-5a6c-82b2-d6262bef489b",
+      "name": "Is /reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a53f9bd2-b13c-582b-bc55-a5b3aa805c7d",
+              "leftValue": "={{ $json.is_reply }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "a126a82c-c89d-575f-808a-011297b0da3e",
+      "name": "Relay To Patient",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "\nconst MAX = 1000;\nfunction chunks(text) {\n  const out = []; let rest = String(text || '').trim();\n  while (rest.length > MAX) {\n    let cut = rest.lastIndexOf('\\n', MAX);\n    if (cut < MAX * 0.5) cut = rest.lastIndexOf('. ', MAX) + 1;\n    if (cut <= 0) cut = MAX;\n    out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();\n  }\n  if (rest) out.push(rest);\n  return out;\n}\nfunction textMsg(to, body) {\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body } };\n}\n\nconst j = $json;\nreturn [\n  { json: { phone_number_id: j.phone_number_id, payload: textMsg(j.reply_to, j.reply_text) } },\n  { json: { phone_number_id: j.phone_number_id, payload: textMsg(j.wa_to, `✉️ Sent to +${j.reply_to}.`) } },\n];\n"
+      }
+    },
+    {
+      "id": "119412b0-69db-55c9-8dab-c1f30fb4943e",
+      "name": "Run Command",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select fn_staff_command($1, $2) as reply",
+        "options": {
+          "queryReplacement": "={{ [$json.text, '+' + $json.wa_to] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "4da95756-422b-57bc-bd51-36250305fda3",
+      "name": "Reply To Staff",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        100
+      ],
+      "parameters": {
+        "jsCode": "\nconst MAX = 1000;\nfunction chunks(text) {\n  const out = []; let rest = String(text || '').trim();\n  while (rest.length > MAX) {\n    let cut = rest.lastIndexOf('\\n', MAX);\n    if (cut < MAX * 0.5) cut = rest.lastIndexOf('. ', MAX) + 1;\n    if (cut <= 0) cut = MAX;\n    out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();\n  }\n  if (rest) out.push(rest);\n  return out;\n}\nfunction textMsg(to, body) {\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body } };\n}\n\nconst p = $('Parse').first().json;\nreturn chunks($json.reply).map(c => ({ json: { phone_number_id: p.phone_number_id, payload: textMsg(p.wa_to, c) } }));\n"
+      }
+    },
+    {
+      "id": "f0209bea-fd3a-53b0-807f-088528ebdb55",
+      "name": "Log Relay",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select fn_log('staff-commands', 'info', $1, 'staff replied to patient', $2::jsonb)",
+        "options": {
+          "queryReplacement": "={{ ['+' + $('Parse').first().json.reply_to, JSON.stringify({ staff: '+' + $('Parse').first().json.wa_to, text: $('Parse').first().json.reply_text })] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      }
+    },
+    {
+      "id": "63a95d8c-9986-5c03-ab41-996d6ee3f401",
+      "name": "Send WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/{{ $env.WA_GRAPH_VERSION || 'v23.0' }}/{{ $json.phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 400
+            }
+          }
+        }
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "id": "__CRED:WhatsApp account__",
+          "name": "WhatsApp account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "When called by the router": {
+      "main": [
+        [
+          {
+            "node": "Parse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse": {
+      "main": [
+        [
+          {
+            "node": "Is /reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is /reply?": {
+      "main": [
+        [
+          {
+            "node": "Log Relay",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Relay": {
+      "main": [
+        [
+          {
+            "node": "Relay To Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relay To Patient": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Command": {
+      "main": [
+        [
+          {
+            "node": "Reply To Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply To Staff": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "__WF:Clinic WF-05 error-handler__"
+  }
+}

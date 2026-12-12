@@ -1,0 +1,42 @@
+# ~/n8n/Caddyfile on the server. Published by scripts/deploy-dashboard.sh.
+# Env (set on the caddy service): DASHBOARD_USER, DASHBOARD_HASH (bcrypt), CLINIC_ADMIN_SECRET.
+n8n.abhishekanandok.com {
+	encode gzip
+
+	# The admin webhook is reachable only through /dashboard/api, which adds the secret header.
+	@adminhook path /webhook/clinic-admin* /webhook-test/clinic-admin*
+	handle @adminhook {
+		respond 404
+	}
+
+	redir /dashboard /dashboard/ 308
+
+	handle /dashboard/api {
+		basic_auth {
+			{$DASHBOARD_USER} {$DASHBOARD_HASH}
+		}
+		rewrite * /webhook/clinic-admin
+		reverse_proxy n8n:5678 {
+			header_up X-Admin-Secret {$CLINIC_ADMIN_SECRET}
+		}
+	}
+
+	handle_path /dashboard/* {
+		basic_auth {
+			{$DASHBOARD_USER} {$DASHBOARD_HASH}
+		}
+		header {
+			X-Frame-Options DENY
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+			Cache-Control no-store
+			Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+		}
+		root * /srv/dashboard
+		file_server
+	}
+
+	handle {
+		reverse_proxy n8n:5678
+	}
+}

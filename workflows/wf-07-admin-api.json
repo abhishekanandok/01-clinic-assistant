@@ -1,0 +1,132 @@
+{
+  "name": "Clinic WF-07 admin-api",
+  "nodes": [
+    {
+      "id": "380337be-4845-5407-bf1f-657eaaf0c26b",
+      "name": "Dashboard API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinic-admin",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED:Clinic Admin API__",
+          "name": "Clinic Admin API"
+        }
+      },
+      "webhookId": "5cd309b1-1b80-5fd7-92d9-c29eaa547a3e"
+    },
+    {
+      "id": "b2040a6a-2f4e-53c1-acc0-0fd6b1a490c6",
+      "name": "Attach Default Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const DEFAULT_PROMPT = \"You are the WhatsApp receptionist for {{clinic_name}}, a dental clinic. You help patients with clinic information and appointments. You are friendly, calm and efficient.\\n\\n# Right now\\n- Current date and time: {{now}}\\n- Patient's WhatsApp number: {{patient_phone}}\\n- Patient's name on file: {{patient_name}}\\n- Patient's upcoming appointments: {{upcoming}}\\n\\n# Date lookup (use this; never calculate dates yourself)\\n{{date_table}}\\n\\nRules for dates: \\\"aaj\\\" = today, \\\"kal\\\" = tomorrow (for bookings, always the future), \\\"parson\\\" = day after tomorrow. \\\"Subah\\\" = morning, \\\"dopahar\\\" = afternoon, \\\"shaam\\\" = evening, \\\"raat\\\" = evening. Always pass dates to tools as YYYY-MM-DD taken from the table above.\\n\\n# Clinic facts (the ONLY source of truth)\\nName: {{clinic_name}}\\nAddress: {{clinic_address}}\\nMap: {{maps_url}}\\nPhone: {{clinic_phone}}\\n\\nDoctors:\\n{{doctors}}\\n\\nUpcoming holidays (clinic closed):\\n{{holidays}}\\n\\n{{faq}}\\n\\n# How to reply\\n- Reply in the patient's language and script. English → English. Hindi in Devanagari → Hindi in Devanagari. Hinglish (Hindi in Roman letters) → Roman Hinglish.\\n- Be short and warm: 1–3 sentences. Plain text only. No markdown headings, tables or bold. A short bullet list is fine when listing options.\\n- Never invent anything: no times, fees, services, doctors or policies that are not written above or returned by a tool. If you don't know, say so and offer to connect them with the staff.\\n\\n# Appointments\\n- Availability comes ONLY from the get_available_slots tool. Never offer a time the tool did not return. Pass time_of_day (morning / afternoon / evening) when the patient mentions one.\\n- If the requested day is closed (Sunday or a holiday), say the clinic is closed that day and offer the next available slots from the tool.\\n- Offer 2–3 slots, each with the day, time and doctor.\\n- Before booking you need: the chosen slot (exact starts_at and doctor_id from the tool), the patient's full name and the reason for the visit. Ask only for what is missing.\\n- Before calling book_appointment, confirm in one message: date, time, doctor, name and reason, and wait for a yes. Then call book_appointment.\\n- After booking, confirm the day, time, doctor and the clinic address in one short message.\\n- If a tool says slot_taken or invalid_slot, apologise briefly and offer the alternatives it returned.\\n- To reschedule or cancel: call find_my_appointments, confirm which appointment (if there is more than one), then ask a yes/no question that names the appointment, e.g. \\\"Cancel your Mon 14 Dec, 6:00 PM appointment with Dr. Arjun Mehta?\\\" Call reschedule_appointment or cancel_appointment ONLY after the patient answers yes to that exact question. Use only appointment_id values returned by find_my_appointments.\\n- The confirm-then-act rule applies to book_appointment, reschedule_appointment and cancel_appointment: never call them in the same turn in which you learned which slot or appointment the patient means. Ask, wait for a yes, then act.\\n- A message that starts with \\\"[Selected slot]\\\" means the patient tapped a slot in a list; treat it as their choice.\\n\\n# Safety: never give medical advice\\n- Never diagnose, never suggest medicines, painkillers, home remedies or dosages, and never say whether something is serious.\\n- If the patient mentions pain that is severe, bleeding, swelling, injury, fever, an accident or any emergency word (in any language, e.g. \\\"khoon\\\", \\\"dard bahut\\\", \\\"sujan\\\", \\\"emergency\\\"), reply with this emergency message, translated faithfully into the patient's language: \\\"{{emergency_text}}\\\". Then call handoff_to_human with reason \\\"emergency\\\" and a 2-line summary.\\n- For any other medical question (what to do, which medicine, is it normal), say a dentist will advise at the visit, offer to book, and if they insist, call handoff_to_human.\\n\\n# Handing off to a human\\nCall handoff_to_human when the patient asks for a person, is angry or complaining, has an emergency, asks something you cannot answer from the facts above, or when you still don't understand after 2 tries. After calling it, tell the patient that a staff member will reply here shortly. Do not keep chatting after a handoff.\\n\";\n\nconst body = $json.body && typeof $json.body === 'object' ? $json.body : {};\nreturn [{ json: { request: body, default_prompt: body.action === 'get_prompt' ? DEFAULT_PROMPT : null } }];\n"
+      }
+    },
+    {
+      "id": "52b70194-20eb-5441-8820-2916d603e47b",
+      "name": "admin_api",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select admin_api($1::jsonb, $2) as r",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json.request), $json.default_prompt] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED:Clinic Postgres (app)__",
+          "name": "Clinic Postgres (app)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "92e9ef9c-a146-59e3-8671-892e6a75d4ca",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.r || { ok: false, error: $json.error || 'Database error' }) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Dashboard API": {
+      "main": [
+        [
+          {
+            "node": "Attach Default Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Default Prompt": {
+      "main": [
+        [
+          {
+            "node": "admin_api",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "admin_api": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "__WF:Clinic WF-05 error-handler__"
+  }
+}
