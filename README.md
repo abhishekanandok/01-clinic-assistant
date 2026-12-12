@@ -2,6 +2,29 @@
 
 **An AI receptionist on a clinic's own WhatsApp number.** It answers patients in English, Hindi or Hinglish, by text or voice note. It books, reschedules and cancels real appointments, reminds patients the day before, and hands over to staff whenever a human is needed. It is built on self-hosted **n8n**, the **Meta WhatsApp Cloud API**, **OpenAI**, **Postgres** and **Google Calendar**.
 
+<img width="1913" height="986" alt="image" src="https://github.com/user-attachments/assets/4b8fb197-5bc7-42e0-bdfb-d5b0794705f2" />
+<img width="1913" height="985" alt="image" src="https://github.com/user-attachments/assets/c1ad3d72-fcda-4300-a7bc-96b1582bb853" />
+<img width="1911" height="985" alt="image" src="https://github.com/user-attachments/assets/cd480527-ab41-4c97-9ff7-b568f04d2111" />
+
+
+
+<img width="1916" height="1145" alt="image" src="https://github.com/user-attachments/assets/948c2bb5-4b2f-4b85-8504-4a73b682bdc9" />
+<img width="1269" height="932" alt="image" src="https://github.com/user-attachments/assets/7961f09a-90d8-4819-a389-78473a578780" />
+
+
+<img width="1385" height="1140" alt="image" src="https://github.com/user-attachments/assets/31f43a0b-a41b-4024-8bb7-4e636c3a218e" />
+<img width="1668" height="944" alt="image" src="https://github.com/user-attachments/assets/b2cf26ec-296c-49d5-9ab4-6d1c30b53810" />
+<img width="1912" height="982" alt="image" src="https://github.com/user-attachments/assets/66c46ec7-4200-4122-a4ae-7f510112e9d3" />
+<img width="1913" height="981" alt="image" src="https://github.com/user-attachments/assets/38beea7f-3ed9-47d1-b9aa-4f2c79f57d24" />
+<img width="1910" height="988" alt="image" src="https://github.com/user-attachments/assets/a9bc889c-3de6-4282-9cca-47af759ec018" />
+<img width="1888" height="986" alt="image" src="https://github.com/user-attachments/assets/ff760ed2-d869-4b9a-9540-4be600d18712" />
+
+
+
+
+
+
+
 > Demo clinic: **Sunrise Dental Clinic** (fictional). 2 doctors, Mon–Sat 10:00–14:00 and 17:00–20:00, 30-minute slots, closed Sundays.
 
 ## 📚 Documentation
