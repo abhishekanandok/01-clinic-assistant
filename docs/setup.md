@@ -1,6 +1,8 @@
+> 📚 [README](../README.md) · [Product guide](../PROJECT.md) · [Architecture](architecture.md) · **Setup** · [Bot prompt](../prompts/receptionist.md)
+
 # Setup
 
-Assumes n8n is running with Postgres (database `app`) as described in `../00-setup-guide.md`.
+Assumes n8n is running with Postgres (database `app`) as described in [`00-setup-guide.md`](../../00-setup-guide.md).
 
 ## 1. Environment variables
 
@@ -69,7 +71,7 @@ curl -X POST "https://graph.facebook.com/v23.0/$WHATSAPP_WABA_ID/subscribed_apps
 
 **Manual import instead?** Import the JSON files in the order above. In each node, pick the credential with the same name. In WF-01's six tool nodes and in "Run Staff Command", re-select the target workflow. Set WF-05 as the error workflow in each workflow's settings.
 
-**Editing the prompt:** change `prompts/receptionist.md`, then run `python scripts/deploy.py`. The prompt is embedded into WF-01's "Build Prompt" node.
+**Editing the prompt:** change [`prompts/receptionist.md`](../prompts/receptionist.md), then run `python scripts/deploy.py`. The prompt is embedded into WF-01's "Build Prompt" node.
 
 ## 5. Test
 

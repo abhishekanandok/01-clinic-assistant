@@ -1,3 +1,5 @@
+> 📚 [README](../README.md) · [Product guide](../PROJECT.md) · **Architecture** · [Setup](setup.md) · [Bot prompt](../prompts/receptionist.md)
+
 # Architecture
 
 ## Message flow
@@ -132,3 +134,5 @@ Chat memory lives in `n8n_chat_histories`, which the Postgres Chat Memory node c
 | `wf-04-daily-summary.json` | Clinic WF-04 daily-summary | daily 08:00 IST |
 | `wf-05-error-handler.json` | Clinic WF-05 error-handler | Error Trigger (set on all others) |
 | `wf-06-staff-commands.json` | Clinic WF-06 staff-commands | called by the router |
+
+How to run it: [setup.md](setup.md). What it looks like for clinic staff and patients: [PROJECT.md](../PROJECT.md).

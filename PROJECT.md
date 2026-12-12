@@ -1,3 +1,5 @@
+> 📚 [README](README.md) · **Product guide** · [Architecture](docs/architecture.md) · [Setup](docs/setup.md) · [Bot prompt](prompts/receptionist.md)
+
 # WhatsApp AI Receptionist for Clinics: Product Guide
 
 > A receptionist that works on your clinic's WhatsApp number 24 hours a day. It answers questions, books, moves and cancels appointments, reminds patients the day before, and calls your staff in whenever a human is needed.
@@ -542,5 +544,7 @@ Yes. Each conversation is handled independently, and the booking system prevents
 English, Hindi and Hinglish (Hindi written in English letters), by text or voice. Other languages can be added.
 
 ---
+
+*Technical details: [README](README.md) · [Architecture](docs/architecture.md) · [Setup](docs/setup.md)*
 
 *Sunrise Dental Clinic and all names, numbers and appointments in this guide are fictional examples.*
