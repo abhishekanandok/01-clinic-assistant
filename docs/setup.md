@@ -76,7 +76,7 @@ curl -X POST "https://graph.facebook.com/v23.0/$WHATSAPP_WABA_ID/subscribed_apps
 ## 5. Test
 
 ```bash
-bash tests/run.sh                                # 13 automated checks (FAQ, holiday, dedup, race, emergency, staff)
+bash tests/run.sh                                # 14 automated checks (FAQ, holiday, dedup, race, emergency, staff, /reply)
 python tests/send.py text --text "kal shaam appointment chahiye"   # send any single message
 ```
 
@@ -87,7 +87,11 @@ By hand, from your phone:
 - **Reminders** (test 9): needs the `appointment_reminder` template to be **approved**. Book a slot for tomorrow, open "Clinic WF-03 reminders" and click **Execute workflow**.
 - **Daily summary**: open "Clinic WF-04 daily-summary" and click **Execute workflow**.
 
-## Staff commands (from a number in `STAFF_NUMBERS`)
+## Staff numbers
+
+Add, rename or deactivate staff in **Dashboard → Clinic setup → Staff**, using E.164 numbers such as `+919876543210`. Changes take effect from the next message, with no restart. These are stored in the `staff_member` table. The `STAFF_NUMBERS` env var on the n8n container still works as a fallback. A staff number always gets command replies, never the patient assistant, so test patient flows from a different number.
+
+## Staff commands (from a staff number)
 
 | Command | Effect |
 |---|---|

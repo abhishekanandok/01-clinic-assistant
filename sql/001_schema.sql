@@ -107,6 +107,16 @@ CREATE TABLE IF NOT EXISTS event_log (
 );
 CREATE INDEX IF NOT EXISTS ix_event_log_ts ON event_log (ts DESC);
 
+-- Staff WhatsApp numbers allowed to send /today, /resume, /block, /reply (managed in the dashboard).
+-- The STAFF_NUMBERS env var on the n8n container still works as a fallback.
+CREATE TABLE IF NOT EXISTS staff_member (
+  phone      text PRIMARY KEY CHECK (phone ~ '^\+[1-9][0-9]{7,14}$'),   -- E.164, e.g. +919876543210
+  name       text NOT NULL,
+  role       text,
+  active     boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Settings editable from the dashboard (e.g. receptionist_prompt override).
 CREATE TABLE IF NOT EXISTS app_setting (
   key        text PRIMARY KEY,

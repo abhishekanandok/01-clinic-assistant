@@ -70,6 +70,10 @@ echo "== Staff /today"
 t=$(now); send text --from "$STAFF" --text "/today"
 check staff --since "$t" --node "Run Command" --match "Today"
 
+echo "== Staff /reply relays to the patient from the clinic number"
+t=$(now); send text --from "$STAFF" --text "/reply $PATIENT Automated test: staff reply relay."
+check staff --since "$t" --node "Send WhatsApp" --match "\"wa_id\": \"$PATIENT\""
+
 echo
 echo "Passed: $pass   Failed: $fail"
 [[ $fail -eq 0 ]]

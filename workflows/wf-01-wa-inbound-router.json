@@ -114,7 +114,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "select fn_wa_inbound($1, $2, $3, $4, $5, $6) || $7::jsonb as r",
+        "query": "select $7::jsonb || fn_wa_inbound($1, $2, $3, $4, $5, $6) as r",
         "options": {
           "queryReplacement": "={{ [$json.wa_message_id, $json.phone, $json.type, $json.text ?? null, $execution.id, $json.is_staff, JSON.stringify($json)] }}"
         }

@@ -22,6 +22,7 @@ SELECT '{
   "doctor":             {"label": "Doctors",          "pk": "id",            "order": "id",                              "readonly": ["id"]},
   "working_hours":      {"label": "Working hours",    "pk": "id",            "order": "doctor_id, weekday, start_time",  "readonly": ["id"]},
   "holiday":            {"label": "Holidays",         "pk": "id",            "order": "date DESC",                       "date_col": "date",        "readonly": ["id"]},
+  "staff_member":       {"label": "Staff",            "pk": "phone",         "order": "name",                            "readonly": ["created_at"]},
   "clinic":             {"label": "Clinic",           "pk": "id",            "order": "id",                              "readonly": ["id"]},
   "event_log":          {"label": "Activity log",     "pk": "id",            "order": "id DESC",                         "date_col": "ts",          "readonly": "*", "no_delete": true},
   "inbound_message":    {"label": "Inbound messages", "pk": "wa_message_id", "order": "received_at DESC",                "date_col": "received_at", "readonly": "*"},

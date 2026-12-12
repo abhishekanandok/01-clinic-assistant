@@ -417,7 +417,7 @@ BEGIN
     RETURN jsonb_build_object('duplicate', true, 'phone', v_phone);
   END IF;
 
-  IF p_is_staff THEN
+  IF p_is_staff OR EXISTS (SELECT 1 FROM staff_member WHERE phone = v_phone AND active) THEN
     RETURN jsonb_build_object('duplicate', false, 'phone', v_phone, 'is_staff', true);
   END IF;
 

@@ -287,7 +287,7 @@ Staff use the assistant in three ways: **WhatsApp commands**, **Telegram alerts*
 
 ### 5.1 Staff commands on WhatsApp
 
-Staff phone numbers are registered with the system. When a staff member messages the clinic number, the assistant treats it as a **command**, not a patient chat. Staff never get patient-style replies.
+Staff phone numbers are registered in the dashboard (**Clinic setup → Staff**). Add a number there and it works from the next message. When a staff member messages the clinic number, the assistant treats it as a **command**, not a patient chat. Staff never get patient-style replies.
 
 | Command | What it does |
 |---|---|
@@ -424,6 +424,7 @@ A private web page at **`https://<your-domain>/dashboard/`**, protected by a use
 | **Patients** | Names, numbers, upcoming appointments, and whether they opted out of reminders. Edit details or jump to a patient's appointments or chat. |
 | **Doctors** | Add or edit doctors and their speciality, set each doctor's Google Calendar, and mark a doctor inactive. |
 | **Working hours** | Each doctor's sessions per weekday (e.g. Monday 10:00–14:00 and 17:00–20:00) and slot length. Changes immediately affect which slots are offered. |
+| **Staff** | Which WhatsApp numbers can use staff commands. Add a new receptionist or doctor, or switch off someone who has left. |
 | **Holidays** | Dates the clinic is closed. Add one and the assistant stops offering that day. |
 | **Clinic info & FAQ** | Name, address, map link, phone, emergency message, and the **FAQ** the assistant answers from (fees, services, insurance, parking…). Edits take effect from the next message. |
 | **Bot prompt** | The assistant's instruction sheet: tone, rules and safety guidelines. Edit it, save it as a custom version, or reset to the original. |
@@ -508,7 +509,7 @@ Multiple clinic branches on one system · a shared staff inbox (e.g. Chatwoot) i
 | **Google account** for the calendar(s) | One calendar per doctor is optional. |
 | **Telegram** | A group for staff alerts. |
 | **Clinic information** | Timings, doctors, fees, services, address, parking, insurance policy and emergency message, all editable later in the dashboard. |
-| **Staff numbers** | Which WhatsApp numbers may use staff commands. |
+| **Staff numbers** | Which WhatsApp numbers may use staff commands (managed later in the dashboard). |
 
 **Running costs** depend mostly on volume. WhatsApp replies to patients are free within 24 hours of the patient's last message (up to Meta's monthly free limit), and reminders cost roughly ₹0.12–0.15 each in India. The AI uses one of OpenAI's lowest-cost models, which costs a few paise per conversation. Hosting is a small cloud server.
 

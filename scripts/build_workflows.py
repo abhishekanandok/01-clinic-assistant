@@ -427,7 +427,7 @@ return out;
        "[$json.phone, JSON.stringify({ wa_message_id: $json.wa_message_id, errors: $json.errors })]", (660, 260))
 
     pg(wf, "Dedup + State",
-       "select fn_wa_inbound($1, $2, $3, $4, $5, $6) || $7::jsonb as r",
+       "select $7::jsonb || fn_wa_inbound($1, $2, $3, $4, $5, $6) as r",
        "[$json.wa_message_id, $json.phone, $json.type, $json.text ?? null, $execution.id, $json.is_staff, JSON.stringify($json)]",
        (660, 80), **RETRY)
 
@@ -790,7 +790,7 @@ return [{ json: { ...$json, text, is_reply: !!m,
 """, (220, 0))
     cond_if(wf, "Is /reply?", "$json.is_reply", (440, 0))
     code(wf, "Relay To Patient", JS_OUT + r"""
-const j = $json;
+const j = $('Parse').first().json;   // input here is the Log Relay row, so read the parsed command explicitly
 return [
   { json: { phone_number_id: j.phone_number_id, payload: textMsg(j.reply_to, j.reply_text) } },
   { json: { phone_number_id: j.phone_number_id, payload: textMsg(j.wa_to, `✉️ Sent to +${j.reply_to}.`) } },

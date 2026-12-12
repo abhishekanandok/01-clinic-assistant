@@ -72,7 +72,7 @@ Prerequisites: n8n with Postgres running (see `../00-setup-guide.md`), a `.env` 
 bash scripts/apply-sql.sh            # schema, seed data, functions (idempotent)
 python scripts/deploy.py             # build + deploy + activate all workflows, create missing credentials
 bash scripts/setup-dashboard-server.sh && bash scripts/deploy-dashboard.sh   # admin dashboard (one-time + publish)
-bash tests/run.sh                    # 13 automated acceptance checks
+bash tests/run.sh                    # 14 automated acceptance checks
 ```
 
 ## Design decisions: what I deliberately did not use
@@ -108,7 +108,7 @@ bash tests/run.sh                    # 13 automated acceptance checks
 | 9 | Reminder template arrives | ⏳ waiting for Meta to approve `appointment_reminder`; the "1" confirm reply is tested |
 | 10 | Broken OpenAI key → patient fallback + Telegram alert | ✅ |
 
-Run `bash tests/run.sh` for the automated set (13 checks).
+Run `bash tests/run.sh` for the automated set (14 checks).
 
 ## Project layout
 
