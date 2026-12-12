@@ -36,6 +36,9 @@ n8n.abhishekanandok.com {
 		file_server
 	}
 
+	# Extra routes from other projects (e.g. Project 02's /forms/), mounted from ~/n8n/caddy.d
+	import /etc/caddy/conf.d/*.caddy
+
 	handle {
 		reverse_proxy n8n:5678
 	}
